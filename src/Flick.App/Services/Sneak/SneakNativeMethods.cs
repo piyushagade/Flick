@@ -11,7 +11,10 @@ internal static unsafe partial class SneakNativeMethods
     public const int WM_TIMER = 0x0113;
     public const int WM_QUIT = 0x0012;
     public const int WM_KEYDOWN = 0x0100;
+    public const int WM_KEYUP = 0x0101;
     public const int WM_SYSKEYDOWN = 0x0104;
+    public const int WM_SYSKEYUP = 0x0105;
+    public const uint LLKHF_ALTDOWN = 0x00000020;
     public const int WM_MOUSEMOVE = 0x0200;
     public const int WM_MBUTTONDOWN = 0x0207;
     public const int WM_MOUSEWHEEL = 0x020A;
@@ -31,13 +34,21 @@ internal static unsafe partial class SneakNativeMethods
     public const int VK_TAB = 0x09;
     public const int VK_RETURN = 0x0D;
     public const int VK_SHIFT = 0x10;
+    public const int VK_MENU = 0x12;
     public const int VK_ESCAPE = 0x1B;
     public const int VK_LEFT = 0x25;
     public const int VK_RIGHT = 0x27;
+    public const int VK_P = 0x50;
     public const int VK_ADD = 0x6B;
     public const int VK_SUBTRACT = 0x6D;
     public const int VK_OEM_PLUS = 0xBB;
     public const int VK_OEM_MINUS = 0xBD;
+
+    public const uint SPI_SETCURSORS = 0x0057;
+    public const uint OCR_NORMAL = 32512;
+    public const uint OCR_IBEAM = 32513;
+    public const uint OCR_CROSS = 32515;
+    public const uint OCR_HAND = 32649;
 
     public const uint WS_POPUP = 0x80000000;
     public const uint WS_EX_LAYERED = 0x00080000;
@@ -246,6 +257,26 @@ internal static unsafe partial class SneakNativeMethods
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint CreateCursor(
+        nint hInst, int xHotSpot, int yHotSpot, int nWidth, int nHeight,
+        byte[] pvANDPlane, byte[] pvXORPlane);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint CopyIcon(nint hIcon);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool DestroyCursor(nint hCursor);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetSystemCursor(nint hcur, uint id);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SystemParametersInfo(uint uiAction, uint uiParam, nint pvParam, uint fWinIni);
+
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool PrintWindow(nint hWnd, nint hdcBlt, uint nFlags);
@@ -365,10 +396,25 @@ internal static unsafe partial class SneakNativeMethods
     public static extern int GdipSetSmoothingMode(nint graphics, int smoothingMode);
 
     [DllImport("gdiplus.dll")]
+    public static extern int GdipSetTextRenderingHint(nint graphics, int textRenderingHint);
+
+    [DllImport("gdiplus.dll")]
     public static extern int GdipCreateSolidFill(uint color, out nint brush);
 
     [DllImport("gdiplus.dll")]
     public static extern int GdipDeleteBrush(nint brush);
+
+    [DllImport("gdiplus.dll")]
+    public static extern int GdipCreatePen1(uint color, float width, int unit, out nint pen);
+
+    [DllImport("gdiplus.dll")]
+    public static extern int GdipDeletePen(nint pen);
+
+    [DllImport("gdiplus.dll")]
+    public static extern int GdipDrawEllipse(nint graphics, nint pen, float x, float y, float width, float height);
+
+    [DllImport("gdiplus.dll")]
+    public static extern int GdipDrawArc(nint graphics, nint pen, float x, float y, float width, float height, float startAngle, float sweepAngle);
 
     [DllImport("gdiplus.dll")]
     public static extern int GdipCreatePath(int brushMode, out nint path);

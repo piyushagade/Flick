@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using Flick.App.Localization;
 using Flick.App.Services;
+using Flick.Core.Localization;
 using Flick.Core.Models;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -30,11 +32,18 @@ public sealed partial class HomePage : Page
     {
         RefreshDashboard();
         App.Engine.ProfileChanged += RefreshDashboard;
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
     }
 
     private void HomePage_Unloaded(object sender, RoutedEventArgs e)
     {
         App.Engine.ProfileChanged -= RefreshDashboard;
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(string _)
+    {
+        DispatcherQueue.TryEnqueue(RefreshDashboard);
     }
 
     private void RefreshDashboard()
@@ -50,10 +59,10 @@ public sealed partial class HomePage : Page
         EventQuickToggle.IsOn = s.EnableSystemEvents;
         _suppressToggle = false;
 
-        StatusTitleText.Text = s.IsEnabled ? "Flick Engine Active" : "Flick Engine Paused";
+        StatusTitleText.Text = s.IsEnabled ? L.T("Home.EngineActive") : L.T("Home.EnginePaused");
         StatusSubtitleText.Text = s.IsEnabled
-            ? "Listening for enabled triggers."
-            : "All triggers are paused.";
+            ? L.T("Home.ListeningTriggers")
+            : L.T("Home.AllPaused");
 
         int tpRules = profile.Rules.Count(r => r.IsEnabled && r.TriggerType == TriggerType.Gesture && r.InputSource == GestureInputSource.Touchpad);
         int chordRules = profile.Rules.Count(r => r.IsEnabled && r.TriggerType == TriggerType.KeyboardChord);
@@ -61,11 +70,11 @@ public sealed partial class HomePage : Page
         int eventRules = profile.Rules.Count(r => r.IsEnabled && r.TriggerType == TriggerType.SystemEvent);
 
         TouchpadSubText.Text = App.Engine.IsTouchpadDetected
-            ? $"Precision Touchpad ready • {tpRules} active rule(s)"
-            : $"2–5 finger gestures • {tpRules} active rule(s)";
-        ChordSubText.Text = $"Simultaneous & sequential • {chordRules} active rule(s)";
-        KnockSubText.Text = $"{s.KnockSurfaces.Count} calibrated surface(s) • {knockRules} active rule(s)";
-        EventSubText.Text = $"App, lock, display, login & shell • {eventRules} active rule(s)";
+            ? L.T("Home.TouchpadSubReady", tpRules)
+            : L.T("Home.TouchpadSubCount", tpRules);
+        ChordSubText.Text = L.T("Home.ChordsSubCount", chordRules);
+        KnockSubText.Text = L.T("Home.KnockSubCount", s.KnockSurfaces.Count, knockRules);
+        EventSubText.Text = L.T("Home.EventsSubCount", eventRules);
 
         bool active = s.IsEnabled;
         TriggerEnginesCard.Opacity = active ? 1.0 : 0.45;
@@ -105,8 +114,8 @@ public sealed partial class HomePage : Page
         if (!status.HasCaptureDevice)
         {
             MicWarningInfoBar.Severity = InfoBarSeverity.Warning;
-            MicWarningInfoBar.Title = "No Microphone Detected";
-            MicWarningInfoBar.Message = "Acoustic Knock Detection is enabled, but no capture microphone was found.";
+            MicWarningInfoBar.Title = L.T("Home.NoMicTitle");
+            MicWarningInfoBar.Message = L.T("Home.NoMicMessage");
             UnmuteMicButton.Visibility = Visibility.Collapsed;
             OpenMicPrivacyButton.Visibility = Visibility.Collapsed;
             MicWarningInfoBar.Visibility = Visibility.Visible;
@@ -115,8 +124,8 @@ public sealed partial class HomePage : Page
         else if (status.IsPrivacyDenied)
         {
             MicWarningInfoBar.Severity = InfoBarSeverity.Warning;
-            MicWarningInfoBar.Title = "Microphone Access Disabled";
-            MicWarningInfoBar.Message = "Windows privacy settings are blocking microphone access, so Knock Detection cannot listen.";
+            MicWarningInfoBar.Title = L.T("Home.MicAccessDeniedTitle");
+            MicWarningInfoBar.Message = L.T("Home.MicAccessDeniedMessage");
             UnmuteMicButton.Visibility = Visibility.Collapsed;
             OpenMicPrivacyButton.Visibility = Visibility.Visible;
             MicWarningInfoBar.Visibility = Visibility.Visible;
@@ -125,8 +134,8 @@ public sealed partial class HomePage : Page
         else if (status.IsMuted)
         {
             MicWarningInfoBar.Severity = InfoBarSeverity.Warning;
-            MicWarningInfoBar.Title = "Microphone Is Muted";
-            MicWarningInfoBar.Message = "Your microphone is muted, so Acoustic Knock Detection cannot hear knocks.";
+            MicWarningInfoBar.Title = L.T("Home.MicMutedTitle");
+            MicWarningInfoBar.Message = L.T("Home.MicMutedMessage");
             UnmuteMicButton.Visibility = Visibility.Visible;
             OpenMicPrivacyButton.Visibility = Visibility.Collapsed;
             MicWarningInfoBar.Visibility = Visibility.Visible;
@@ -158,8 +167,8 @@ public sealed partial class HomePage : Page
             string items = string.Join(", ", _detectedConflicts.Select(c =>
                 $"{c.FriendlyName} ({c.ValueName}={c.DisplayValue})"));
             ConflictInfoBar.Severity = InfoBarSeverity.Warning;
-            ConflictInfoBar.Title = "Windows Touchpad Conflict";
-            ConflictInfoBar.Message = $"{items} overlaps with your Flick touchpad rule(s). Disable in Registry or set to Nothing in Touchpad Settings.";
+            ConflictInfoBar.Title = L.T("Home.ConflictTitle");
+            ConflictInfoBar.Message = L.T("Home.ConflictMessage", items);
             FixConflictsButton.Visibility = Visibility.Visible;
             SignOutButton.Visibility = Visibility.Collapsed;
             ConflictInfoBar.Visibility = Visibility.Visible;
@@ -182,14 +191,14 @@ public sealed partial class HomePage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Disable Conflicting Touchpad Entries?",
+            Title = L.T("Home.ConflictDialogTitle"),
             Content = new TextBlock
             {
-                Text = $"Set these HKCU\\{TouchpadConflictService.PrecisionTouchpadKeyPath} values to 0 (Nothing):\n\n{listText}",
+                Text = L.T("Home.ConflictDialogContent", TouchpadConflictService.PrecisionTouchpadKeyPath, listText),
                 TextWrapping = TextWrapping.Wrap
             },
-            PrimaryButtonText = "Disable Entries",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.T("Home.ConflictDialogPrimary"),
+            CloseButtonText = L.T("Common.Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
 
@@ -207,15 +216,15 @@ public sealed partial class HomePage : Page
             if (needsSignOut)
             {
                 ConflictInfoBar.Severity = InfoBarSeverity.Warning;
-                ConflictInfoBar.Title = "Sign Out Required to Apply 3F/4F Changes";
-                ConflictInfoBar.Message = "Registry set to 0 (Nothing), but Windows caches 3/4-finger gestures until you sign out and back in (or set to Nothing in Touchpad Settings for instant effect).";
+                ConflictInfoBar.Title = L.T("Home.ConflictSignOutTitle");
+                ConflictInfoBar.Message = L.T("Home.ConflictSignOutMessage");
                 SignOutButton.Visibility = Visibility.Visible;
             }
             else
             {
                 ConflictInfoBar.Severity = InfoBarSeverity.Success;
-                ConflictInfoBar.Title = "Touchpad Conflicts Disabled";
-                ConflictInfoBar.Message = "Registry entries set to 0 (Nothing) and applied to Windows Touchpad.";
+                ConflictInfoBar.Title = L.T("Home.ConflictDisabledTitle");
+                ConflictInfoBar.Message = L.T("Home.ConflictDisabledMessage");
                 SignOutButton.Visibility = Visibility.Collapsed;
             }
             ConflictInfoBar.Visibility = Visibility.Visible;
@@ -224,8 +233,8 @@ public sealed partial class HomePage : Page
         else
         {
             ConflictInfoBar.Severity = InfoBarSeverity.Error;
-            ConflictInfoBar.Title = "Could Not Update Registry";
-            ConflictInfoBar.Message = "Open Touchpad Settings and set the conflicting gestures to Nothing manually.";
+            ConflictInfoBar.Title = L.T("Home.ConflictErrorTitle");
+            ConflictInfoBar.Message = L.T("Home.ConflictErrorMessage");
             ConflictInfoBar.Visibility = Visibility.Visible;
             ConflictInfoBar.IsOpen = true;
         }
@@ -236,14 +245,14 @@ public sealed partial class HomePage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Sign Out of Windows Now?",
+            Title = L.T("Home.SignOutDialogTitle"),
             Content = new TextBlock
             {
-                Text = "Save any open work before signing out. Windows will apply the updated 3/4-finger touchpad settings when you sign back in.",
+                Text = L.T("Home.SignOutDialogContent"),
                 TextWrapping = TextWrapping.Wrap
             },
-            PrimaryButtonText = "Sign Out",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.T("Home.SignOutDialogPrimary"),
+            CloseButtonText = L.T("Common.Cancel"),
             DefaultButton = ContentDialogButton.Close
         };
 

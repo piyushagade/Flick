@@ -1,4 +1,6 @@
 using Flick.App.Services;
+using Flick.App.Views;
+using Flick.Core.Localization;
 using Microsoft.UI.Xaml;
 using WinRT.Interop;
 
@@ -7,6 +9,7 @@ namespace Flick.App;
 public partial class App : Application
 {
     private MainWindow? _window;
+    private TrayPopupWindow? _trayPopup;
     private bool _isExiting;
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _activateEvent;
@@ -41,6 +44,8 @@ public partial class App : Application
 
         _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Flick.SingleInstance.Activate");
 
+        ApplyLanguage(Engine.Profile.Settings.Language);
+
         _window = new MainWindow();
         MainWindowInstance = _window;
 
@@ -48,6 +53,7 @@ public partial class App : Application
         MainWindowHandle = hwnd;
         _window.AppWindow.Closing += (_, e) =>
         {
+            _window.PersistWindowBoundsNow();
             if (!_isExiting && Engine.Profile.Settings.MinimizeToTray)
             {
                 e.Cancel = true;
@@ -60,9 +66,30 @@ public partial class App : Application
 
         void ShowMainWindow()
         {
-            NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
+            int cmd = NativeMethods.IsIconic(hwnd) ? NativeMethods.SW_RESTORE : NativeMethods.SW_SHOW;
+            NativeMethods.ShowWindow(hwnd, cmd);
             NativeMethods.SetForegroundWindow(hwnd);
             _window.Activate();
+        }
+
+        void ExitApplication()
+        {
+            _window.DispatcherQueue.TryEnqueue(() =>
+            {
+                _isExiting = true;
+                _window.PersistWindowBoundsNow();
+                try { _activateEvent?.Set(); } catch { }
+                _activateEvent?.Dispose();
+                _activateEvent = null;
+                Tray.Dispose();
+                Engine.Dispose();
+                try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
+                _singleInstanceMutex?.Dispose();
+                _singleInstanceMutex = null;
+                _trayPopup?.Close();
+                _window.Close();
+                Exit();
+            });
         }
 
         _ = Task.Run(() =>
@@ -83,8 +110,23 @@ public partial class App : Application
             }
         });
 
+        _trayPopup = new TrayPopupWindow();
+        _trayPopup.NavigateAndOpenRequested += tag =>
+        {
+            _window.DispatcherQueue.TryEnqueue(() =>
+            {
+                ShowMainWindow();
+                _window.NavigateTo(tag);
+            });
+        };
+        _trayPopup.ExitRequested += ExitApplication;
+
+        Engine.ProfileChanged += () => Tray.UpdateIcon();
+        LocalizationService.Instance.LanguageChanged += _ => Tray.UpdateIcon();
+
         Tray.IsEngineEnabled = () => Engine.Profile.Settings.IsEnabled;
         Tray.OpenRequested += () => _window.DispatcherQueue.TryEnqueue(ShowMainWindow);
+        Tray.MenuRequested += (x, y) => _window.DispatcherQueue.TryEnqueue(() => _trayPopup.ShowAt(x, y));
         Tray.ToggleEnabledRequested += () =>
         {
             _window.DispatcherQueue.TryEnqueue(() =>
@@ -93,23 +135,7 @@ public partial class App : Application
                 Engine.SaveProfile();
             });
         };
-        Tray.ExitRequested += () =>
-        {
-            _window.DispatcherQueue.TryEnqueue(() =>
-            {
-                _isExiting = true;
-                try { _activateEvent?.Set(); } catch { }
-                _activateEvent?.Dispose();
-                _activateEvent = null;
-                Tray.Dispose();
-                Engine.Dispose();
-                try { _singleInstanceMutex?.ReleaseMutex(); } catch { }
-                _singleInstanceMutex?.Dispose();
-                _singleInstanceMutex = null;
-                _window.Close();
-                Exit();
-            });
-        };
+        Tray.ExitRequested += ExitApplication;
         Tray.Start();
 
         bool startMinimized = Environment.GetCommandLineArgs()
@@ -132,5 +158,10 @@ public partial class App : Application
                 _ => ElementTheme.Default
             };
         }
+    }
+
+    public void ApplyLanguage(string? languageCode)
+    {
+        LocalizationService.Instance.SetLanguage(languageCode);
     }
 }

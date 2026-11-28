@@ -199,6 +199,16 @@ public sealed class GestureEngineService : IDisposable
             Profile.Settings.RippleRadius,
             Profile.Settings.RippleThickness,
             Profile.Settings.RippleSpeed);
+        _sneakOverlay.Configure(
+            (int)Profile.Settings.SneakBorderStyle,
+            Profile.Settings.SneakAnimateBorder,
+            Profile.Settings.SneakBorderColorHex,
+            Profile.Settings.SneakBorderThickness,
+            Profile.Settings.SneakDefaultDiameter,
+            Profile.Settings.SneakOpacity,
+            Profile.Settings.SneakFadeWidth,
+            (int)Profile.Settings.SneakPillPosition,
+            (int)Profile.Settings.SneakPillStyle);
         _hotCorners.Configure(
             Profile.Settings.IsEnabled && !_isRecording && Profile.Settings.EnableHotCorners,
             Profile.Settings.HotCornerActions);
@@ -213,7 +223,7 @@ public sealed class GestureEngineService : IDisposable
             return true;
         }
 
-        if (Profile.Settings.AutoPauseOnFullscreen && _foreground.IsForegroundFullscreen())
+        if (Profile.Settings.AutoPauseOnFullscreen && _foreground.IsForegroundFullscreen(app))
         {
             return true;
         }

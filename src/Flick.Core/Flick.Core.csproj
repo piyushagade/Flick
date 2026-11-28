@@ -5,4 +5,8 @@
     <Nullable>enable</Nullable>
     <RootNamespace>Flick.Core</RootNamespace>
   </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Localization\Locales\*.json" />
+  </ItemGroup>
 </Project>

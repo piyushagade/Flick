@@ -2,7 +2,8 @@
 <Page
     x:Class="Flick.App.Views.RulesPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:Flick.App.Localization">
 
     <Page.Resources>
         <CollectionViewSource x:Name="GroupedRulesCvs" IsSourceGrouped="True" />
@@ -24,11 +25,11 @@
                 <TextBlock x:Name="ScopeSubtitleText" Text="Gestures that apply across all applications." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
-                <Button x:Name="DeleteScopeButton" Content="Delete Scope" Visibility="Collapsed" Click="DeleteScope_Click" />
+                <Button x:Name="DeleteScopeButton" Content="Delete Scope" loc:Localize.Key="Rules.DeleteScope" Visibility="Collapsed" Click="DeleteScope_Click" />
                 <Button Style="{StaticResource AccentButtonStyle}" Click="AddRule_Click">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE710;" FontSize="14" />
-                        <TextBlock Text="New" />
+                        <TextBlock Text="New" loc:Localize.Key="Common.New" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -36,12 +37,12 @@
 
         <!-- Mode Selector: Triggers vs Text Expansion -->
         <SelectorBar x:Name="ModeSelectorBar" Grid.Row="1" SelectionChanged="ModeSelectorBar_SelectionChanged" Margin="-12,0,0,0">
-            <SelectorBarItem x:Name="TriggersTabItem" Text="Triggers" Tag="triggers" IsSelected="True">
+            <SelectorBarItem x:Name="TriggersTabItem" Text="Triggers" loc:Localize.Key="Rules.TabTriggers" Tag="triggers" IsSelected="True">
                 <SelectorBarItem.Icon>
                     <FontIcon Glyph="&#xE815;" />
                 </SelectorBarItem.Icon>
             </SelectorBarItem>
-            <SelectorBarItem x:Name="TextExpansionTabItem" Text="Text Expansion" Tag="snippets">
+            <SelectorBarItem x:Name="TextExpansionTabItem" Text="Text Expansion" loc:Localize.Key="Rules.TabTextExpansion" Tag="snippets">
                 <SelectorBarItem.Icon>
                     <FontIcon Glyph="&#xE8C1;" />
                 </SelectorBarItem.Icon>
@@ -57,9 +58,10 @@
             Severity="Warning"
             IsClosable="True"
             Title="Windows Touchpad Conflict"
+            loc:Localize.Key="Home.ConflictTitle"
             PointerPressed="ConflictBanner_PointerPressed">
             <InfoBar.ActionButton>
-                <Button Content="Review on Dashboard" Click="ReviewConflicts_Click" />
+                <Button Content="Review on Dashboard" loc:Localize.Key="Rules.ReviewOnDashboard" Click="ReviewConflicts_Click" />
             </InfoBar.ActionButton>
         </InfoBar>
 
@@ -73,19 +75,20 @@
                 x:Name="SearchBox"
                 Grid.Column="0"
                 PlaceholderText="Search gestures or actions..."
+                loc:Localize.Placeholder="Rules.SearchPlaceholder"
                 TextChanged="SearchBox_TextChanged" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                 <FontIcon Glyph="&#xE8FD;" FontSize="14" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
-                <TextBlock Text="Group by" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="Group by" loc:Localize.Key="Rules.GroupBy" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center" />
                 <ComboBox
                     x:Name="GroupByCombo"
                     MinWidth="148"
                     SelectedIndex="0"
                     SelectionChanged="GroupByCombo_SelectionChanged">
-                    <ComboBoxItem Content="Trigger Type" Tag="trigger" />
-                    <ComboBoxItem Content="# of Fingers" Tag="fingers" />
-                    <ComboBoxItem Content="Action Type" Tag="action" />
-                    <ComboBoxItem Content="None" Tag="none" />
+                    <ComboBoxItem Content="Trigger Type" loc:Localize.Key="Rules.GroupTriggerType" Tag="trigger" />
+                    <ComboBoxItem Content="# of Fingers" loc:Localize.Key="Rules.GroupFingers" Tag="fingers" />
+                    <ComboBoxItem Content="Action Type" loc:Localize.Key="Rules.GroupActionType" Tag="action" />
+                    <ComboBoxItem Content="None" loc:Localize.Key="Common.None" Tag="none" />
                 </ComboBox>
                 <ComboBox
                     x:Name="SnippetGroupByCombo"
@@ -93,10 +96,10 @@
                     SelectedIndex="0"
                     Visibility="Collapsed"
                     SelectionChanged="GroupByCombo_SelectionChanged">
-                    <ComboBoxItem Content="Folder" Tag="folder" />
-                    <ComboBoxItem Content="Trigger Mode" Tag="trigger" />
-                    <ComboBoxItem Content="Case Mode" Tag="case" />
-                    <ComboBoxItem Content="None" Tag="none" />
+                    <ComboBoxItem Content="Folder" loc:Localize.Key="Rules.GroupFolder" Tag="folder" />
+                    <ComboBoxItem Content="Trigger Mode" loc:Localize.Key="Rules.GroupTriggerMode" Tag="trigger" />
+                    <ComboBoxItem Content="Case Mode" loc:Localize.Key="Rules.GroupCaseMode" Tag="case" />
+                    <ComboBoxItem Content="None" loc:Localize.Key="Common.None" Tag="none" />
                 </ComboBox>
             </StackPanel>
         </Grid>
@@ -110,8 +113,8 @@
             VerticalAlignment="Center"
             Visibility="Collapsed">
             <FontIcon x:Name="EmptyStateIcon" Glyph="&#xE815;" FontSize="36" Foreground="{ThemeResource TextFillColorTertiaryBrush}" HorizontalAlignment="Center" />
-            <TextBlock x:Name="EmptyTitleText" Text="No gestures in this scope yet" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
-            <TextBlock x:Name="EmptySubtitleText" Text="Click + New above to record a mouse or multi-finger touchpad gesture and assign an action." Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="380" />
+            <TextBlock x:Name="EmptyTitleText" Text="No gestures in this scope yet" loc:Localize.Key="Rules.EmptyTitle" Style="{StaticResource SubtitleTextBlockStyle}" HorizontalAlignment="Center" />
+            <TextBlock x:Name="EmptySubtitleText" Text="Click + New above to record a mouse or multi-finger touchpad gesture and assign an action." loc:Localize.Key="Rules.EmptySubtitle" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="380" />
         </StackPanel>
 
         <!-- Rules List -->
@@ -298,34 +301,34 @@
                                 Orientation="Horizontal"
                                 Spacing="6"
                                 HorizontalAlignment="Right">
-                                <Button Tag="{Binding Id}" Padding="9,4" Click="EditRule_Click" ToolTipService.ToolTip="Edit action">
+                                <Button Tag="{Binding Id}" Padding="9,4" Click="EditRule_Click" ToolTipService.ToolTip="Edit action" loc:Localize.ToolTip="Rules.EditActionTooltip">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE70F;" FontSize="12" />
-                                        <TextBlock Text="Edit" Style="{StaticResource CaptionTextBlockStyle}" />
+                                        <TextBlock Text="Edit" loc:Localize.Key="Common.Edit" Style="{StaticResource CaptionTextBlockStyle}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Tag="{Binding Id}" Padding="9,4" Click="DeleteRule_Click" ToolTipService.ToolTip="Delete action">
+                                <Button Tag="{Binding Id}" Padding="9,4" Click="DeleteRule_Click" ToolTipService.ToolTip="Delete action" loc:Localize.ToolTip="Rules.DeleteActionTooltip">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE74D;" FontSize="12" />
-                                        <TextBlock Text="Delete" Style="{StaticResource CaptionTextBlockStyle}" />
+                                        <TextBlock Text="Delete" loc:Localize.Key="Common.Delete" Style="{StaticResource CaptionTextBlockStyle}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Padding="8,4" ToolTipService.ToolTip="More actions">
+                                <Button Padding="8,4" ToolTipService.ToolTip="More actions" loc:Localize.ToolTip="Rules.MoreActionsTooltip">
                                     <FontIcon Glyph="&#xE712;" FontSize="12" />
                                     <Button.Flyout>
                                         <MenuFlyout>
-                                            <MenuFlyoutItem Text="Duplicate" Tag="{Binding Id}" Click="DuplicateRule_Click">
+                                            <MenuFlyoutItem Text="Duplicate" loc:Localize.Key="Common.Duplicate" Tag="{Binding Id}" Click="DuplicateRule_Click">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE8C8;" />
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
                                             <MenuFlyoutSeparator />
-                                            <MenuFlyoutItem Text="Move Up (Higher Priority)" Tag="{Binding Id}" Click="MoveRuleUp_Click">
+                                            <MenuFlyoutItem Text="Move Up (Higher Priority)" loc:Localize.Key="Rules.MoveUp" Tag="{Binding Id}" Click="MoveRuleUp_Click">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE70E;" />
                                                 </MenuFlyoutItem.Icon>
                                             </MenuFlyoutItem>
-                                            <MenuFlyoutItem Text="Move Down (Lower Priority)" Tag="{Binding Id}" Click="MoveRuleDown_Click">
+                                            <MenuFlyoutItem Text="Move Down (Lower Priority)" loc:Localize.Key="Rules.MoveDown" Tag="{Binding Id}" Click="MoveRuleDown_Click">
                                                 <MenuFlyoutItem.Icon>
                                                     <FontIcon Glyph="&#xE70D;" />
                                                 </MenuFlyoutItem.Icon>
@@ -462,22 +465,22 @@
                                 Orientation="Horizontal"
                                 Spacing="6"
                                 HorizontalAlignment="Right">
-                                <Button Tag="{Binding Id}" Padding="9,4" Click="EditSnippet_Click" ToolTipService.ToolTip="Edit snippet">
+                                <Button Tag="{Binding Id}" Padding="9,4" Click="EditSnippet_Click" ToolTipService.ToolTip="Edit snippet" loc:Localize.ToolTip="Rules.EditSnippetTooltip">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE70F;" FontSize="12" />
-                                        <TextBlock Text="Edit" Style="{StaticResource CaptionTextBlockStyle}" />
+                                        <TextBlock Text="Edit" loc:Localize.Key="Common.Edit" Style="{StaticResource CaptionTextBlockStyle}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Tag="{Binding Id}" Padding="9,4" Click="DeleteSnippet_Click" ToolTipService.ToolTip="Delete snippet">
+                                <Button Tag="{Binding Id}" Padding="9,4" Click="DeleteSnippet_Click" ToolTipService.ToolTip="Delete snippet" loc:Localize.ToolTip="Rules.DeleteSnippetTooltip">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE74D;" FontSize="12" />
-                                        <TextBlock Text="Delete" Style="{StaticResource CaptionTextBlockStyle}" />
+                                        <TextBlock Text="Delete" loc:Localize.Key="Common.Delete" Style="{StaticResource CaptionTextBlockStyle}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Tag="{Binding Id}" Padding="9,4" Click="DuplicateSnippet_Click" ToolTipService.ToolTip="Duplicate snippet">
+                                <Button Tag="{Binding Id}" Padding="9,4" Click="DuplicateSnippet_Click" ToolTipService.ToolTip="Duplicate snippet" loc:Localize.ToolTip="Rules.DuplicateSnippetTooltip">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE8C8;" FontSize="12" />
-                                        <TextBlock Text="Duplicate" Style="{StaticResource CaptionTextBlockStyle}" />
+                                        <TextBlock Text="Duplicate" loc:Localize.Key="Common.Duplicate" Style="{StaticResource CaptionTextBlockStyle}" />
                                     </StackPanel>
                                 </Button>
                             </StackPanel>

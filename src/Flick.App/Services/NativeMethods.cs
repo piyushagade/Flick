@@ -69,7 +69,12 @@ internal static unsafe partial class NativeMethods
     public const uint WS_EX_NOACTIVATE = 0x08000000;
 
     public const int SW_SHOWNOACTIVATE = 4;
+    public const int SW_SHOW = 5;
     public const int SW_HIDE = 0;
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool IsIconic(nint hWnd);
     public const uint ULW_ALPHA = 0x00000002;
     public const byte AC_SRC_OVER = 0x00;
     public const byte AC_SRC_ALPHA = 0x01;
@@ -577,4 +582,40 @@ internal static unsafe partial class NativeMethods
     [DllImport("gdiplus.dll", CharSet = CharSet.Unicode)]
     public static extern int GdipDrawString(
         nint graphics, string str, int length, nint font, ref RectF layoutRect, nint stringFormat, nint brush);
+
+    public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    public const int DWMWA_BORDER_COLOR = 34;
+    public const int DWMWCP_ROUND = 2;
+    public const uint DWMWA_COLOR_NONE = 0xFFFFFFFE;
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmSetWindowAttribute(nint hwnd, int dwAttribute, ref uint pvAttribute, int cbAttribute);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetDpiForWindow(nint hwnd);
+
+    public const int GWL_STYLE = -16;
+    public const int GWL_EXSTYLE = -20;
+    public const nint WS_BORDER = 0x00800000;
+    public const nint WS_DLGFRAME = 0x00400000;
+    public const nint WS_CAPTION = 0x00C00000;
+    public const nint WS_THICKFRAME = 0x00040000;
+    public const nint WS_EX_DLGMODALFRAME = 0x00000001;
+    public const nint WS_EX_WINDOWEDGE = 0x00000100;
+    public const nint WS_EX_CLIENTEDGE = 0x00000200;
+    public const uint SWP_NOSIZE = 0x0001;
+    public const uint SWP_NOMOVE = 0x0002;
+    public const uint SWP_NOZORDER = 0x0004;
+    public const uint SWP_NOACTIVATE = 0x0010;
+    public const uint SWP_FRAMECHANGED = 0x0020;
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    public static extern nint GetWindowLongPtr(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    public static extern nint SetWindowLongPtr(nint hWnd, int nIndex, nint dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
 }

@@ -11,6 +11,16 @@ public sealed record ForegroundAppInfo(nint WindowHandle, string ProcessName, st
 /// </summary>
 public sealed class ForegroundWindowService
 {
+    private const long CacheTtlMs = 150;
+
+    [ThreadStatic]
+    private static char[]? t_titleBuffer;
+
+    private readonly object _cacheGate = new();
+    private nint _cachedHwnd;
+    private long _cachedAtMs;
+    private ForegroundAppInfo? _cachedApp;
+
     public static ModifierKeyFilter GetActiveModifiers()
     {
         var mods = ModifierKeyFilter.None;
@@ -20,9 +30,9 @@ public sealed class ForegroundWindowService
         return mods;
     }
 
-    public bool IsForegroundFullscreen()
+    public bool IsForegroundFullscreen(ForegroundAppInfo? app = null)
     {
-        var app = GetForegroundApp();
+        app ??= GetForegroundApp();
         if (app.WindowHandle == 0 ||
             string.Equals(app.ProcessName, "explorer", StringComparison.OrdinalIgnoreCase))
         {
@@ -48,9 +58,30 @@ public sealed class ForegroundWindowService
                rect.Right >= mi.rcMonitor.Right &&
                rect.Bottom >= mi.rcMonitor.Bottom;
     }
+
     public ForegroundAppInfo GetForegroundApp()
     {
-        return GetAppInfoForWindow(NativeMethods.GetForegroundWindow());
+        nint hwnd = NativeMethods.GetForegroundWindow();
+        long nowMs = Environment.TickCount64;
+
+        lock (_cacheGate)
+        {
+            if (_cachedApp is not null && hwnd == _cachedHwnd && nowMs - _cachedAtMs < CacheTtlMs)
+            {
+                return _cachedApp;
+            }
+        }
+
+        var info = GetAppInfoForWindow(hwnd);
+
+        lock (_cacheGate)
+        {
+            _cachedHwnd = hwnd;
+            _cachedAtMs = nowMs;
+            _cachedApp = info;
+        }
+
+        return info;
     }
 
     public ForegroundAppInfo GetWindowAtPoint(int x, int y)
@@ -88,7 +119,7 @@ public sealed class ForegroundWindowService
             }
         }
 
-        char[] buffer = new char[256];
+        char[] buffer = t_titleBuffer ??= new char[256];
         int len = NativeMethods.GetWindowText(hwnd, buffer, buffer.Length);
         string title = len > 0 ? new string(buffer, 0, len) : string.Empty;
 

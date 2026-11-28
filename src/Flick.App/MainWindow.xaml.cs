@@ -1,8 +1,13 @@
+using Flick.App.Localization;
 using Flick.App.Views;
+using Flick.Core.Localization;
 using Flick.Core.Models;
+using Microsoft.UI.Dispatching;
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.Graphics;
 
 namespace Flick.App;
 
@@ -12,10 +17,15 @@ public sealed partial class MainWindow : Window
 {
     private string _activePageTag = "home";
     private string? _activeScopeTag;
+    private bool _isRestoringBounds;
+    private bool _boundsDirty;
+    private bool _languagePromptHandled;
+    private readonly DispatcherQueueTimer _boundsSaveTimer;
 
     public MainWindow()
     {
         InitializeComponent();
+        Title = L.T("App.WindowTitle");
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
@@ -26,11 +36,250 @@ public sealed partial class MainWindow : Window
             AppWindow.SetIcon(iconPath);
         }
 
-        AppWindow.Resize(new Windows.Graphics.SizeInt32(1140, 760));
+        _boundsSaveTimer = DispatcherQueue.CreateTimer();
+        _boundsSaveTimer.Interval = TimeSpan.FromMilliseconds(500);
+        _boundsSaveTimer.IsRepeating = false;
+        _boundsSaveTimer.Tick += (_, _) => PersistWindowBoundsNow();
+
+        RestoreWindowBounds();
+        AppWindow.Changed += OnAppWindowChanged;
 
         RefreshScopeCounts();
         App.Engine.ProfileChanged += RefreshScopeCounts;
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+        Activated += OnMainWindowActivated;
         NavigateTo("home");
+    }
+
+    private void OnLanguageChanged(string _)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            Title = L.T("App.WindowTitle");
+            RefreshScopeCounts();
+        });
+    }
+
+    private void OnMainWindowActivated(object sender, WindowActivatedEventArgs args)
+    {
+        if (_languagePromptHandled) return;
+        if (args.WindowActivationState == WindowActivationState.Deactivated) return;
+        if (App.Engine.Profile.Settings.HasCompletedLanguageSetup)
+        {
+            _languagePromptHandled = true;
+            return;
+        }
+
+        if (Content is FrameworkElement root)
+        {
+            if (root.IsLoaded)
+            {
+                _languagePromptHandled = true;
+                _ = ShowFirstRunLanguageDialogAsync(root.XamlRoot);
+            }
+            else
+            {
+                void OnRootLoaded(object s, RoutedEventArgs e)
+                {
+                    root.Loaded -= OnRootLoaded;
+                    if (_languagePromptHandled || App.Engine.Profile.Settings.HasCompletedLanguageSetup) return;
+                    _languagePromptHandled = true;
+                    _ = ShowFirstRunLanguageDialogAsync(root.XamlRoot);
+                }
+                root.Loaded += OnRootLoaded;
+            }
+        }
+    }
+
+    private async Task ShowFirstRunLanguageDialogAsync(XamlRoot xamlRoot)
+    {
+        var loc = LocalizationService.Instance;
+        var languages = loc.SupportedLanguages;
+        string initialCode = loc.NormalizeLanguageCode(App.Engine.Profile.Settings.Language);
+
+        var titleText = new TextBlock
+        {
+            Text = loc.GetForLanguage(initialCode, "FirstRun.Title"),
+            FontSize = 20,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var headerPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        headerPanel.Children.Add(new FontIcon
+        {
+            Glyph = "\uE774",
+            FontSize = 20,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        headerPanel.Children.Add(titleText);
+
+        var subtitleText = new TextBlock
+        {
+            Text = loc.GetForLanguage(initialCode, "FirstRun.Subtitle"),
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+        };
+
+        var listView = new ListView
+        {
+            SelectionMode = ListViewSelectionMode.Single,
+            MaxHeight = 310
+        };
+
+        int defaultIndex = 0;
+        for (int i = 0; i < languages.Count; i++)
+        {
+            var lang = languages[i];
+            if (string.Equals(lang.Code, initialCode, StringComparison.OrdinalIgnoreCase))
+            {
+                defaultIndex = i;
+            }
+
+            var row = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Padding = new Thickness(4, 6, 4, 6)
+            };
+            row.Children.Add(new TextBlock
+            {
+                Text = lang.NativeName,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            if (!string.Equals(lang.NativeName, lang.EnglishName, StringComparison.Ordinal))
+            {
+                row.Children.Add(new TextBlock
+                {
+                    Text = lang.EnglishName,
+                    FontSize = 12,
+                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+            }
+
+            listView.Items.Add(new ListViewItem
+            {
+                Content = row,
+                Tag = lang.Code
+            });
+        }
+
+        listView.SelectedIndex = defaultIndex;
+
+        var contentPanel = new StackPanel { Spacing = 14, MinWidth = 360 };
+        contentPanel.Children.Add(subtitleText);
+        contentPanel.Children.Add(listView);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            Title = headerPanel,
+            Content = contentPanel,
+            PrimaryButtonText = loc.GetForLanguage(initialCode, "FirstRun.Continue"),
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        listView.SelectionChanged += (_, _) =>
+        {
+            if (listView.SelectedItem is ListViewItem item && item.Tag is string code)
+            {
+                titleText.Text = loc.GetForLanguage(code, "FirstRun.Title");
+                subtitleText.Text = loc.GetForLanguage(code, "FirstRun.Subtitle");
+                dialog.PrimaryButtonText = loc.GetForLanguage(code, "FirstRun.Continue");
+            }
+        };
+
+        var result = await dialog.ShowAsync();
+        string chosenCode = result == ContentDialogResult.Primary &&
+                            listView.SelectedItem is ListViewItem chosen &&
+                            chosen.Tag is string tag
+            ? tag
+            : LocalizationService.DefaultLanguageCode;
+
+        App.Engine.Profile.Settings.Language = chosenCode;
+        App.Engine.Profile.Settings.HasCompletedLanguageSetup = true;
+        App.Engine.SaveProfile();
+        ((App)Application.Current).ApplyLanguage(chosenCode);
+    }
+
+    private void RestoreWindowBounds()
+    {
+        _isRestoringBounds = true;
+        try
+        {
+            var s = App.Engine.Profile.Settings;
+            int width = s.WindowWidth is >= 400 and <= 8000 ? s.WindowWidth.Value : 1140;
+            int height = s.WindowHeight is >= 300 and <= 5000 ? s.WindowHeight.Value : 760;
+
+            if (s.WindowX.HasValue && s.WindowY.HasValue)
+            {
+                var target = new RectInt32(s.WindowX.Value, s.WindowY.Value, width, height);
+                var display = DisplayArea.GetFromRect(target, DisplayAreaFallback.Nearest);
+                var work = display.WorkArea;
+                int x = Math.Clamp(s.WindowX.Value, work.X - width + 120, work.X + work.Width - 120);
+                int y = Math.Clamp(s.WindowY.Value, work.Y, work.Y + work.Height - 80);
+                AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
+            }
+            else
+            {
+                AppWindow.Resize(new SizeInt32(width, height));
+            }
+
+            if (s.WindowMaximized && AppWindow.Presenter is OverlappedPresenter p)
+            {
+                p.Maximize();
+            }
+        }
+        finally
+        {
+            _isRestoringBounds = false;
+        }
+    }
+
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
+    {
+        if (_isRestoringBounds) return;
+        if (!args.DidPositionChange && !args.DidSizeChange && !args.DidPresenterChange) return;
+        if (AppWindow.Presenter is not OverlappedPresenter p) return;
+
+        var s = App.Engine.Profile.Settings;
+        if (p.State == OverlappedPresenterState.Maximized)
+        {
+            if (!s.WindowMaximized)
+            {
+                s.WindowMaximized = true;
+                _boundsDirty = true;
+                _boundsSaveTimer.Start();
+            }
+        }
+        else if (p.State == OverlappedPresenterState.Restored)
+        {
+            s.WindowMaximized = false;
+            if (AppWindow.IsVisible && AppWindow.Size.Width >= 400 && AppWindow.Size.Height >= 300)
+            {
+                s.WindowX = AppWindow.Position.X;
+                s.WindowY = AppWindow.Position.Y;
+                s.WindowWidth = AppWindow.Size.Width;
+                s.WindowHeight = AppWindow.Size.Height;
+            }
+            _boundsDirty = true;
+            _boundsSaveTimer.Start();
+        }
+    }
+
+    public void PersistWindowBoundsNow()
+    {
+        _boundsSaveTimer.Stop();
+        if (!_boundsDirty) return;
+        _boundsDirty = false;
+        App.Engine.SaveProfile();
     }
 
     private void RefreshScopeCounts()
@@ -46,7 +295,7 @@ public sealed partial class MainWindow : Window
 
         var items = new List<ScopeShortcutItem>
         {
-            new("global", "Global", "\uE774",
+            new("global", L.T("Nav.Global"), "\uE774",
                 (profile.Rules.Count(r => r.IsGlobal) + profile.TextExpansions.Count(t => t.IsGlobal)).ToString(),
                 BrushFor("global"))
         };
@@ -120,21 +369,21 @@ public sealed partial class MainWindow : Window
     {
         var nameBox = new TextBox
         {
-            Header = "Scope Name",
-            PlaceholderText = "e.g. Browsers, VS Code, Photoshop"
+            Header = L.T("ScopeDialog.NameHeader"),
+            PlaceholderText = L.T("ScopeDialog.NamePlaceholder")
         };
 
         var processBox = new TextBox
         {
-            Header = "Target Process(es) (comma-separated)",
-            PlaceholderText = "e.g. msedge, chrome or code"
+            Header = L.T("ScopeDialog.ProcessHeader"),
+            PlaceholderText = L.T("ScopeDialog.ProcessPlaceholder")
         };
 
         var runningPicker = new ComboBox
         {
-            Header = "Quick-add running app",
+            Header = L.T("ScopeDialog.RunningHeader"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            PlaceholderText = "Select an open app...",
+            PlaceholderText = L.T("ScopeDialog.RunningPlaceholder"),
             ItemsSource = App.Engine.GetRunningProcesses()
         };
         runningPicker.SelectionChanged += (_, _) =>
@@ -153,16 +402,16 @@ public sealed partial class MainWindow : Window
 
         var colorCombo = new ComboBox
         {
-            Header = "Scope Trail & Ripple Accent (optional)",
+            Header = L.T("ScopeDialog.ColorHeader"),
             HorizontalAlignment = HorizontalAlignment.Stretch,
             SelectedIndex = 0
         };
-        colorCombo.Items.Add(new ComboBoxItem { Content = "Use Global Default", Tag = "" });
-        colorCombo.Items.Add(new ComboBoxItem { Content = "Windows Blue", Tag = "#0078D4" });
-        colorCombo.Items.Add(new ComboBoxItem { Content = "Emerald Green", Tag = "#107C10" });
-        colorCombo.Items.Add(new ComboBoxItem { Content = "Violet", Tag = "#8764B8" });
-        colorCombo.Items.Add(new ComboBoxItem { Content = "Coral Red", Tag = "#E74856" });
-        colorCombo.Items.Add(new ComboBoxItem { Content = "Amber Gold", Tag = "#FFB900" });
+        colorCombo.Items.Add(new ComboBoxItem { Content = L.T("ScopeDialog.UseGlobalDefault"), Tag = "" });
+        colorCombo.Items.Add(new ComboBoxItem { Content = L.T("Color.WindowsBlue"), Tag = "#0078D4" });
+        colorCombo.Items.Add(new ComboBoxItem { Content = L.T("Color.EmeraldGreen"), Tag = "#107C10" });
+        colorCombo.Items.Add(new ComboBoxItem { Content = L.T("Color.Violet"), Tag = "#8764B8" });
+        colorCombo.Items.Add(new ComboBoxItem { Content = L.T("Color.CoralRed"), Tag = "#E74856" });
+        colorCombo.Items.Add(new ComboBoxItem { Content = L.T("Color.AmberGold"), Tag = "#FFB900" });
 
         var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
         panel.Children.Add(nameBox);
@@ -173,10 +422,10 @@ public sealed partial class MainWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot,
-            Title = "New Application Scope",
+            Title = L.T("ScopeDialog.Title"),
             Content = panel,
-            PrimaryButtonText = "Create Scope",
-            CloseButtonText = "Cancel",
+            PrimaryButtonText = L.T("ScopeDialog.CreateButton"),
+            CloseButtonText = L.T("Common.Cancel"),
             DefaultButton = ContentDialogButton.Primary
         };
 

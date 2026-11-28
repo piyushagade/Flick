@@ -1,3 +1,5 @@
+using Flick.App.Localization;
+using Flick.Core.Localization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -7,23 +9,40 @@ public sealed partial class CornersPage : Page
 {
     private bool _loading;
 
-    private static readonly (string Label, string Command)[] CornerOptions =
+    private static readonly (string LabelKey, string Command)[] CornerOptions =
     [
-        ("Disabled", ""),
-        ("Task View", "TaskView"),
-        ("Show Desktop", "ShowDesktop"),
-        ("Minimize Window", "Minimize"),
-        ("Maximize / Restore Window", "Maximize"),
-        ("Previous Desktop", "DesktopLeft"),
-        ("Next Desktop", "DesktopRight"),
-        ("Sneak (Peek Window Behind)", "Sneak")
+        ("Common.Disabled", ""),
+        ("Corners.OptTaskView", "TaskView"),
+        ("Corners.OptShowDesktop", "ShowDesktop"),
+        ("Corners.OptMinimize", "Minimize"),
+        ("Corners.OptMaximize", "Maximize"),
+        ("Corners.OptDesktopLeft", "DesktopLeft"),
+        ("Corners.OptDesktopRight", "DesktopRight"),
+        ("Corners.OptSneak", "Sneak")
     ];
 
     public CornersPage()
     {
         _loading = true;
         InitializeComponent();
-        Loaded += (_, _) => LoadFromSettings();
+        Loaded += CornersPage_Loaded;
+        Unloaded += CornersPage_Unloaded;
+    }
+
+    private void CornersPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        LoadFromSettings();
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void CornersPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(string _)
+    {
+        DispatcherQueue.TryEnqueue(LoadFromSettings);
     }
 
     private void LoadFromSettings()
@@ -55,7 +74,7 @@ public sealed partial class CornersPage : Page
         int selectedIdx = 0;
         for (int i = 0; i < CornerOptions.Length; i++)
         {
-            combo.Items.Add(new ComboBoxItem { Content = CornerOptions[i].Label, Tag = CornerOptions[i].Command });
+            combo.Items.Add(new ComboBoxItem { Content = L.T(CornerOptions[i].LabelKey), Tag = CornerOptions[i].Command });
             if (string.Equals(CornerOptions[i].Command, currentCommand, StringComparison.OrdinalIgnoreCase))
             {
                 selectedIdx = i;

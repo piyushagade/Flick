@@ -1,8 +1,10 @@
 using Flick.App.Helpers;
+using Flick.App.Localization;
 using Flick.App.Services;
 using Flick.Core.Events;
 using Flick.Core.Keyboard;
 using Flick.Core.Knock;
+using Flick.Core.Localization;
 using Flick.Core.Models;
 using Flick.Core.Recognition;
 using Flick.Core.Touchpad;
@@ -61,7 +63,28 @@ public sealed partial class RulesPage : Page
     public RulesPage()
     {
         InitializeComponent();
-        Loaded += (_, _) => RefreshList();
+        Loaded += RulesPage_Loaded;
+        Unloaded += RulesPage_Unloaded;
+    }
+
+    private void RulesPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        RefreshList();
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void RulesPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(string _)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            UpdateScopeHeader();
+            RefreshList();
+        });
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
@@ -83,13 +106,13 @@ public sealed partial class RulesPage : Page
         if (_activeAppScope is not null)
         {
             ScopeTitleText.Text = _activeAppScope.Name;
-            ScopeSubtitleText.Text = $"Target processes: {_activeAppScope.ProcessFilter}";
+            ScopeSubtitleText.Text = L.T("Rules.TargetProcesses", _activeAppScope.ProcessFilter);
             DeleteScopeButton.Visibility = Visibility.Visible;
         }
         else
         {
-            ScopeTitleText.Text = "Global";
-            ScopeSubtitleText.Text = "Gestures that apply everywhere unless overridden by an app scope.";
+            ScopeTitleText.Text = L.T("Nav.Global");
+            ScopeSubtitleText.Text = L.T("Rules.GlobalSubtitle");
             DeleteScopeButton.Visibility = Visibility.Collapsed;
         }
     }
@@ -101,10 +124,10 @@ public sealed partial class RulesPage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Delete App Scope?",
-            Content = $"Delete \"{_activeAppScope.Name}\" and all rules inside it? This cannot be undone.",
-            PrimaryButtonText = "Delete Scope",
-            CloseButtonText = "Cancel",
+            Title = L.T("Rules.DeleteScopeTitle"),
+            Content = L.T("Rules.DeleteScopeContent", _activeAppScope.Name),
+            PrimaryButtonText = L.T("Rules.DeleteScope"),
+            CloseButtonText = L.T("Common.Cancel"),
             DefaultButton = ContentDialogButton.Close
         };
 
@@ -686,6 +709,42 @@ public sealed partial class RulesPage : Page
             false,
             ""),
         new(
+            ActionType.SystemAction,
+            "\uE776",
+            "Accessibility",
+            [
+                new("Magnifier", "Magnifier"),
+                new("Narrator (Toggle)", "Narrator"),
+                new("On-Screen Keyboard (Toggle)", "OnScreenKeyboard"),
+                new("Live Captions (Toggle)", "LiveCaptions"),
+                new("Voice Typing (Win+H)", "VoiceTyping"),
+                new("Voice Access", "VoiceAccess"),
+                new("Color Filters (Toggle)", "ColorFilters"),
+                new("Accessibility Settings", "AccessibilitySettings")
+            ],
+            false,
+            ""),
+        new(
+            ActionType.SystemAction,
+            "\uE701",
+            "Quick Toggles & Radios",
+            [
+                new("Bluetooth (Toggle)", "ToggleBluetooth"),
+                new("Wi-Fi (Toggle)", "ToggleWifi"),
+                new("NFC (Toggle / Settings)", "ToggleNfc"),
+                new("Location (Allow / Deny)", "ToggleLocation"),
+                new("Airplane Mode", "ToggleAirplaneMode"),
+                new("Focus Mode", "ToggleFocus"),
+                new("Energy Saver Mode (Toggle)", "ToggleEnergySaver"),
+                new("Mobile Hotspot (Toggle)", "ToggleHotspot"),
+                new("Night Light (Toggle)", "ToggleNightLight"),
+                new("Projection (Win+P)", "ProjectDisplay"),
+                new("Cast (Win+K)", "CastDisplay"),
+                new("Display Sharing Settings", "ToggleDisplaySharing")
+            ],
+            false,
+            ""),
+        new(
             ActionType.MediaControl,
             "\uE8D6",
             "Media & Volume",
@@ -1257,9 +1316,13 @@ public sealed partial class RulesPage : Page
         };
 
         // Action Category Dropdown + Subcategory Dropdown
-        ActionCategoryInfo selectedCategory = ActionCategories.FirstOrDefault(c =>
-            c.PrimaryType == rule.ActionType ||
-            (c.PrimaryType == ActionType.RunProgram && rule.ActionType == ActionType.RunPowerShell))
+        ActionCategoryInfo selectedCategory =
+            ActionCategories.FirstOrDefault(c =>
+                c.PrimaryType == rule.ActionType &&
+                c.Presets.Any(p => string.Equals(p.Payload, rule.ActionPayload, StringComparison.OrdinalIgnoreCase)))
+            ?? ActionCategories.FirstOrDefault(c =>
+                c.PrimaryType == rule.ActionType ||
+                (c.PrimaryType == ActionType.RunProgram && rule.ActionType == ActionType.RunPowerShell))
             ?? ActionCategories[0];
 
         var categoryCombo = new ComboBox

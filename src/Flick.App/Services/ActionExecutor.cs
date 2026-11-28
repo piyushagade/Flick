@@ -395,6 +395,66 @@ public sealed class ActionExecutor
             case "togglecamera":
                 _ = DevicePrivacyService.ToggleCameraAccess();
                 break;
+            case "magnifier":
+                Process.Start(new ProcessStartInfo("magnify.exe") { UseShellExecute = true });
+                break;
+            case "narrator":
+                SendHotkey("Ctrl+Win+Enter");
+                break;
+            case "onscreenkeyboard":
+                SendHotkey("Ctrl+Win+O");
+                break;
+            case "livecaptions":
+                SendHotkey("Ctrl+Win+L");
+                break;
+            case "voicetyping":
+                SendHotkey("Win+H");
+                break;
+            case "voiceaccess":
+                Process.Start(new ProcessStartInfo("voiceaccess.exe") { UseShellExecute = true });
+                break;
+            case "colorfilters":
+                SendHotkey("Ctrl+Win+C");
+                break;
+            case "accessibilitysettings":
+                LaunchIntent("ms-settings:easeofaccess");
+                break;
+            case "togglebluetooth":
+                _ = QuickTogglesService.ToggleRadioAsync(Windows.Devices.Radios.RadioKind.Bluetooth, null, "ms-settings:bluetooth");
+                break;
+            case "togglewifi":
+                _ = QuickTogglesService.ToggleRadioAsync(Windows.Devices.Radios.RadioKind.WiFi, null, "ms-settings:network-wifi");
+                break;
+            case "togglenfc":
+                _ = QuickTogglesService.ToggleRadioAsync(Windows.Devices.Radios.RadioKind.Other, "NFC", "ms-settings:proximity");
+                break;
+            case "togglelocation":
+                _ = QuickTogglesService.ToggleLocationAccess();
+                break;
+            case "toggleairplanemode":
+                LaunchIntent("ms-settings:network-airplanemode");
+                break;
+            case "togglefocus":
+                LaunchIntent("ms-settings:quiethours");
+                break;
+            case "toggleenergysaver":
+                QuickTogglesService.ToggleEnergySaver();
+                break;
+            case "togglehotspot":
+                _ = QuickTogglesService.ToggleHotspotAsync();
+                break;
+            case "toggledisplaysharing":
+                LaunchIntent("ms-settings:project");
+                break;
+            case "projectdisplay":
+                SendHotkey("Win+P");
+                break;
+            case "castdisplay":
+                SendHotkey("Win+K");
+                break;
+            case "togglenightlight":
+                QuickTogglesService.ToggleNightLight();
+                break;
         }
     }
 

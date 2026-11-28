@@ -1,5 +1,7 @@
+using Flick.App.Localization;
 using Flick.App.Services;
 using Flick.Core.Knock;
+using Flick.Core.Localization;
 using Flick.Core.Models;
 using Flick.Core.Storage;
 using Microsoft.UI.Xaml;
@@ -21,14 +23,44 @@ public sealed partial class SettingsPage : Page
     {
         _loading = true;
         InitializeComponent();
-        Loaded += (_, _) => LoadFromSettings();
-        Unloaded += (_, _) => StopKnockCapture();
+        Loaded += SettingsPage_Loaded;
+        Unloaded += SettingsPage_Unloaded;
+    }
+
+    private void SettingsPage_Loaded(object sender, RoutedEventArgs e)
+    {
+        LoadFromSettings();
+        LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void SettingsPage_Unloaded(object sender, RoutedEventArgs e)
+    {
+        LocalizationService.Instance.LanguageChanged -= OnLanguageChanged;
+        StopKnockCapture();
+    }
+
+    private void OnLanguageChanged(string _)
+    {
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_loading && IsLoaded)
+            {
+                LoadFromSettings();
+            }
+        });
     }
 
     private void LoadFromSettings()
     {
         _loading = true;
         var s = App.Engine.Profile.Settings;
+
+        LanguageCombo.Items.Clear();
+        foreach (var lang in LocalizationService.Instance.SupportedLanguages)
+        {
+            LanguageCombo.Items.Add(new ComboBoxItem { Content = lang.DisplayName, Tag = lang.Code });
+        }
+        SelectComboByTag(LanguageCombo, LocalizationService.Instance.NormalizeLanguageCode(s.Language));
 
         SelectComboByTag(ThemeCombo, s.ThemePreference);
         StartupToggle.IsOn = s.StartWithWindows;
@@ -53,7 +85,7 @@ public sealed partial class SettingsPage : Page
         KnockSensitivityLabel.Text = $"{s.KnockSensitivity:P0}";
 
         KnockMicCombo.Items.Clear();
-        KnockMicCombo.Items.Add(new ComboBoxItem { Content = "System Default Microphone", Tag = "" });
+        KnockMicCombo.Items.Add(new ComboBoxItem { Content = L.T("Settings.DefaultMic"), Tag = "" });
         foreach (string mic in KnockAudioService.GetAvailableMicrophones())
         {
             KnockMicCombo.Items.Add(new ComboBoxItem { Content = mic, Tag = mic });
@@ -74,6 +106,20 @@ public sealed partial class SettingsPage : Page
         RippleSpeedSlider.Value = s.RippleSpeed;
         RippleSpeedLabel.Text = $"{s.RippleSpeed:0.0}×";
 
+        SelectComboByTag(SneakBorderStyleCombo, s.SneakBorderStyle.ToString());
+        SneakAnimateBorderToggle.IsOn = s.SneakAnimateBorder;
+        SelectComboByTag(SneakBorderColorCombo, s.SneakBorderColorHex);
+        SneakBorderThicknessSlider.Value = s.SneakBorderThickness;
+        SneakBorderThicknessLabel.Text = $"{s.SneakBorderThickness:0.0} px";
+        SneakSizeSlider.Value = s.SneakDefaultDiameter;
+        SneakSizeLabel.Text = $"{s.SneakDefaultDiameter} px";
+        SneakOpacitySlider.Value = s.SneakOpacity * 100.0;
+        SneakOpacityLabel.Text = $"{s.SneakOpacity:P0}";
+        SneakFadeWidthSlider.Value = s.SneakFadeWidth * 100.0;
+        SneakFadeWidthLabel.Text = $"{s.SneakFadeWidth:P0}";
+        SelectComboByTag(SneakPillPosCombo, s.SneakPillPosition.ToString());
+        SelectComboByTag(SneakPillStyleCombo, s.SneakPillStyle.ToString());
+
         IgnoredAppsBox.Text = string.Join(", ", s.IgnoredProcesses);
         RefreshSurfacesList();
         _loading = false;
@@ -83,7 +129,7 @@ public sealed partial class SettingsPage : Page
     {
         var surfaces = App.Engine.Profile.Settings.KnockSurfaces;
         CalibratedSurfacesList.ItemsSource = surfaces
-            .Select(s => new SurfaceRowViewModel(s.Id, s.Name, $"{s.SampleFeatures.Count} samples"))
+            .Select(s => new SurfaceRowViewModel(s.Id, s.Name, L.T("Settings.CalSamplesCount", s.SampleFeatures.Count)))
             .ToList();
     }
 
@@ -93,8 +139,8 @@ public sealed partial class SettingsPage : Page
         _isCalibrating = false;
         _isTestingSurface = false;
         App.Engine.EndKnockRecording();
-        CalibrateSurfaceBtn.Content = "Calibrate (5×)";
-        TestSurfaceBtn.Content = "Test Detection";
+        CalibrateSurfaceBtn.Content = L.T("Settings.CalibrateBtn");
+        TestSurfaceBtn.Content = L.T("Settings.TestDetectionBtn");
     }
 
     private void CalibrateSurfaceBtn_Click(object sender, RoutedEventArgs e)
@@ -102,19 +148,19 @@ public sealed partial class SettingsPage : Page
         if (_isCalibrating)
         {
             StopKnockCapture();
-            CalStatusText.Text = "Calibration cancelled.";
+            CalStatusText.Text = L.T("Settings.CalStatusCancelled");
             return;
         }
 
         string surfName = string.IsNullOrWhiteSpace(CalSurfaceNameCombo.Text)
-            ? "Custom Surface"
+            ? L.T("Settings.CustomSurface")
             : CalSurfaceNameCombo.Text.Trim();
 
         StopKnockCapture();
         _isCalibrating = true;
         _calSamples.Clear();
-        CalibrateSurfaceBtn.Content = "Cancel";
-        CalStatusText.Text = $"● Knock 5 times on \"{surfName}\" (0/5)...";
+        CalibrateSurfaceBtn.Content = L.T("Common.Cancel");
+        CalStatusText.Text = L.T("Settings.CalStatusRecording", surfName, 0);
 
         App.Engine.BeginKnockRecording(ev =>
         {
@@ -125,7 +171,7 @@ public sealed partial class SettingsPage : Page
                 if (!_isCalibrating) return;
                 if (count < 5)
                 {
-                    CalStatusText.Text = $"● Knock 5 times on \"{surfName}\" ({count}/5)...";
+                    CalStatusText.Text = L.T("Settings.CalStatusRecording", surfName, count);
                     return;
                 }
 
@@ -140,7 +186,7 @@ public sealed partial class SettingsPage : Page
                 existing.SampleFeatures = [.. _calSamples];
                 App.Engine.SaveProfile();
                 RefreshSurfacesList();
-                CalStatusText.Text = $"Calibrated \"{surfName}\" with 5 samples.";
+                CalStatusText.Text = L.T("Settings.CalStatusDone", surfName);
             });
         });
     }
@@ -150,20 +196,20 @@ public sealed partial class SettingsPage : Page
         if (_isTestingSurface)
         {
             StopKnockCapture();
-            CalStatusText.Text = "Test stopped.";
+            CalStatusText.Text = L.T("Settings.CalStatusTestStopped");
             return;
         }
 
         if (App.Engine.Profile.Settings.KnockSurfaces.Count == 0)
         {
-            CalStatusText.Text = "Calibrate at least one surface first before testing.";
+            CalStatusText.Text = L.T("Settings.CalStatusNeedSurface");
             return;
         }
 
         StopKnockCapture();
         _isTestingSurface = true;
-        TestSurfaceBtn.Content = "Stop Test";
-        CalStatusText.Text = "● Listening — knock on any calibrated surface to test...";
+        TestSurfaceBtn.Content = L.T("Settings.StopTestBtn");
+        CalStatusText.Text = L.T("Settings.CalStatusListening");
 
         App.Engine.BeginKnockRecording(ev =>
         {
@@ -172,8 +218,8 @@ public sealed partial class SettingsPage : Page
             {
                 if (!_isTestingSurface) return;
                 CalStatusText.Text = res.Surface is not null
-                    ? $"Detected: {res.Surface.Name} ({res.Confidence:P0} confidence)"
-                    : $"Unrecognized surface (best score {res.Confidence:P0})";
+                    ? L.T("Settings.CalStatusDetected", res.Surface.Name, $"{res.Confidence:P0}")
+                    : L.T("Settings.CalStatusUnrecognized", $"{res.Confidence:P0}");
             });
         });
     }
@@ -224,6 +270,7 @@ public sealed partial class SettingsPage : Page
         s.ShowTrailOverlay = ShowTrailToggle.IsOn;
         s.ShowActionHudPill = ShowHudPillToggle.IsOn;
         s.ShowRippleEffect = ShowRippleToggle.IsOn;
+        s.SneakAnimateBorder = SneakAnimateBorderToggle.IsOn;
         App.Engine.SaveProfile();
     }
 
@@ -265,6 +312,7 @@ public sealed partial class SettingsPage : Page
         App.Engine.SaveProfile();
         LoadFromSettings();
         ((App)Application.Current).ApplyTheme(loaded.Settings.ThemePreference);
+        ((App)Application.Current).ApplyLanguage(loaded.Settings.Language);
     }
 
     private void SliderChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -279,6 +327,10 @@ public sealed partial class SettingsPage : Page
         s.RippleRadius = RippleRadiusSlider.Value;
         s.RippleThickness = RippleThicknessSlider.Value;
         s.RippleSpeed = RippleSpeedSlider.Value;
+        s.SneakBorderThickness = SneakBorderThicknessSlider.Value;
+        s.SneakDefaultDiameter = (int)Math.Round(SneakSizeSlider.Value);
+        s.SneakOpacity = SneakOpacitySlider.Value / 100.0;
+        s.SneakFadeWidth = SneakFadeWidthSlider.Value / 100.0;
 
         MinLengthLabel.Text = $"{s.MinimumStrokeLength:0} px";
         ThresholdLabel.Text = $"{s.RecognitionThreshold:P0}";
@@ -288,8 +340,22 @@ public sealed partial class SettingsPage : Page
         RippleRadiusLabel.Text = $"{s.RippleRadius:0} px";
         RippleThicknessLabel.Text = $"{s.RippleThickness:0} px";
         RippleSpeedLabel.Text = $"{s.RippleSpeed:0.0}×";
+        SneakBorderThicknessLabel.Text = $"{s.SneakBorderThickness:0.0} px";
+        SneakSizeLabel.Text = $"{s.SneakDefaultDiameter} px";
+        SneakOpacityLabel.Text = $"{s.SneakOpacity:P0}";
+        SneakFadeWidthLabel.Text = $"{s.SneakFadeWidth:P0}";
 
         App.Engine.SaveProfile();
+    }
+
+    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || LanguageCombo.SelectedItem is not ComboBoxItem item) return;
+        string code = item.Tag?.ToString() ?? LocalizationService.DefaultLanguageCode;
+        App.Engine.Profile.Settings.Language = code;
+        App.Engine.Profile.Settings.HasCompletedLanguageSetup = true;
+        App.Engine.SaveProfile();
+        ((App)Application.Current).ApplyLanguage(code);
     }
 
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -328,6 +394,37 @@ public sealed partial class SettingsPage : Page
         App.Engine.SaveProfile();
     }
 
+    private void SneakCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || !IsLoaded) return;
+        var s = App.Engine.Profile.Settings;
+
+        if (SneakBorderStyleCombo.SelectedItem is ComboBoxItem styleItem &&
+            Enum.TryParse<SneakBorderStyle>(styleItem.Tag?.ToString(), out var borderStyle))
+        {
+            s.SneakBorderStyle = borderStyle;
+        }
+
+        if (SneakBorderColorCombo.SelectedItem is ComboBoxItem colorItem)
+        {
+            s.SneakBorderColorHex = colorItem.Tag?.ToString() ?? "#8B5CF6";
+        }
+
+        if (SneakPillPosCombo.SelectedItem is ComboBoxItem posItem &&
+            Enum.TryParse<SneakPillPosition>(posItem.Tag?.ToString(), out var pillPos))
+        {
+            s.SneakPillPosition = pillPos;
+        }
+
+        if (SneakPillStyleCombo.SelectedItem is ComboBoxItem pillStyleItem &&
+            Enum.TryParse<SneakPillStyle>(pillStyleItem.Tag?.ToString(), out var pillStyle))
+        {
+            s.SneakPillStyle = pillStyle;
+        }
+
+        App.Engine.SaveProfile();
+    }
+
     private void IgnoredAppsBox_LostFocus(object sender, RoutedEventArgs e)
     {
         if (_loading) return;
@@ -344,21 +441,23 @@ public sealed partial class SettingsPage : Page
         var dialog = new ContentDialog
         {
             XamlRoot = XamlRoot,
-            Title = "Reset to Defaults",
-            Content = "This will restore all built-in gestures, default actions, and settings. Custom gestures and actions will be removed.",
-            PrimaryButtonText = "Reset",
-            CloseButtonText = "Cancel"
+            Title = L.T("Settings.ResetDialogTitle"),
+            Content = L.T("Settings.ResetDialogContent"),
+            PrimaryButtonText = L.T("Common.Reset"),
+            CloseButtonText = L.T("Common.Cancel")
         };
 
         if (await dialog.ShowAsync() == ContentDialogResult.Primary)
         {
             var defaults = DefaultProfileFactory.CreateDefault();
+            defaults.Settings.HasCompletedLanguageSetup = true;
             App.Engine.Profile.Gestures = defaults.Gestures;
             App.Engine.Profile.Rules = defaults.Rules;
             App.Engine.Profile.Settings = defaults.Settings;
             App.Engine.SaveProfile();
             LoadFromSettings();
             ((App)Application.Current).ApplyTheme(defaults.Settings.ThemePreference);
+            ((App)Application.Current).ApplyLanguage(defaults.Settings.Language);
         }
     }
 }

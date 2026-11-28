@@ -2,7 +2,8 @@
 <Page
     x:Class="Flick.App.Views.HomePage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:Flick.App.Localization">
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
         <Grid RowSpacing="18" Padding="0,0,16,16">
@@ -16,8 +17,8 @@
 
             <!-- Page Header -->
             <StackPanel Grid.Row="0" Spacing="2">
-                <TextBlock Text="Dashboard" Style="{StaticResource TitleTextBlockStyle}" />
-                <TextBlock Text="Control your trigger engines at a glance." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock Text="Dashboard" loc:Localize.Key="Home.Title" Style="{StaticResource TitleTextBlockStyle}" />
+                <TextBlock Text="Control your trigger engines at a glance." loc:Localize.Key="Home.Subtitle" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
             </StackPanel>
 
             <!-- Touchpad Registry Conflict Notice -->
@@ -28,22 +29,26 @@
                 Visibility="Collapsed"
                 Severity="Warning"
                 IsClosable="True"
-                Title="Windows Touchpad Conflict">
+                Title="Windows Touchpad Conflict"
+                loc:Localize.Key="Home.ConflictTitle">
                 <InfoBar.Content>
                     <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,12">
                         <Button
                             x:Name="FixConflictsButton"
                             Content="Disable in Registry"
+                            loc:Localize.Key="Home.DisableInRegistry"
                             Style="{StaticResource AccentButtonStyle}"
                             Click="FixConflicts_Click" />
                         <Button
                             x:Name="SignOutButton"
                             Content="Sign Out Now"
+                            loc:Localize.Key="Home.SignOutNow"
                             Style="{StaticResource AccentButtonStyle}"
                             Visibility="Collapsed"
                             Click="SignOutNow_Click" />
                         <Button
                             Content="Open Touchpad Settings"
+                            loc:Localize.Key="Home.OpenTouchpadSettings"
                             Click="OpenTouchpadSettings_Click" />
                     </StackPanel>
                 </InfoBar.Content>
@@ -57,18 +62,21 @@
                 Visibility="Collapsed"
                 Severity="Warning"
                 IsClosable="True"
-                Title="Microphone Disabled">
+                Title="Microphone Disabled"
+                loc:Localize.Key="Home.MicDisabledTitle">
                 <InfoBar.Content>
                     <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,12">
                         <Button
                             x:Name="UnmuteMicButton"
                             Content="Unmute Microphone"
+                            loc:Localize.Key="Home.UnmuteMic"
                             Style="{StaticResource AccentButtonStyle}"
                             Visibility="Collapsed"
                             Click="UnmuteMic_Click" />
                         <Button
                             x:Name="OpenMicPrivacyButton"
                             Content="Microphone Privacy Settings"
+                            loc:Localize.Key="Home.MicPrivacySettings"
                             Visibility="Collapsed"
                             Click="OpenMicPrivacy_Click" />
                     </StackPanel>
@@ -128,7 +136,7 @@
             CornerRadius="10"
             Padding="20,16">
             <StackPanel Spacing="14">
-                <TextBlock Text="Trigger Engines" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                <TextBlock Text="Trigger Engines" loc:Localize.Key="Home.TriggerEngines" Style="{StaticResource BodyStrongTextBlockStyle}" />
 
                 <!-- Touchpad -->
                 <Grid ColumnSpacing="14">
@@ -141,7 +149,7 @@
                         <FontIcon x:Name="TouchpadIcon" Glyph="&#xE815;" FontSize="17" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                        <TextBlock Text="Precision Touchpad" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="Precision Touchpad" loc:Localize.Key="Home.TouchpadTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <TextBlock x:Name="TouchpadSubText" Text="2–5 finger swipes, taps, and pinches" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <ToggleSwitch x:Name="TouchpadQuickToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Toggled="TriggerQuickToggle_Toggled" />
@@ -160,7 +168,7 @@
                         <FontIcon x:Name="ChordIcon" Glyph="&#xE765;" FontSize="17" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                        <TextBlock Text="Keyboard Chords" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="Keyboard Chords" loc:Localize.Key="Home.ChordsTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <TextBlock x:Name="ChordSubText" Text="Simultaneous &amp; sequential modifier chords" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <ToggleSwitch x:Name="ChordQuickToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Toggled="TriggerQuickToggle_Toggled" />
@@ -179,7 +187,7 @@
                         <FontIcon x:Name="KnockIcon" Glyph="&#xE720;" FontSize="17" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                        <TextBlock Text="Acoustic Knock Detection" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="Acoustic Knock Detection" loc:Localize.Key="Home.KnockTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <TextBlock x:Name="KnockSubText" Text="Surface-calibrated knock patterns" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <ToggleSwitch x:Name="KnockQuickToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Toggled="TriggerQuickToggle_Toggled" />
@@ -198,7 +206,7 @@
                         <FontIcon x:Name="EventIcon" Glyph="&#xE945;" FontSize="17" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
                     </Border>
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-                        <TextBlock Text="System &amp; App Events" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock Text="System &amp; App Events" loc:Localize.Key="Home.EventsTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
                         <TextBlock x:Name="EventSubText" Text="App open/close, lock, display, login &amp; shell events" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                     </StackPanel>
                     <ToggleSwitch x:Name="EventQuickToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Toggled="TriggerQuickToggle_Toggled" />

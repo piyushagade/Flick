@@ -1,5 +1,30 @@
 namespace Flick.Core.Models;
 
+public enum SneakBorderStyle
+{
+    Fade = 0,
+    Solid = 1,
+    Glow = 2,
+    Ripple = 3,
+    None = 4
+}
+
+public enum SneakPillPosition
+{
+    Bottom = 0,
+    Top = 1,
+    InsideBottom = 2,
+    Hidden = 3
+}
+
+public enum SneakPillStyle
+{
+    DarkGlass = 0,
+    LightGlass = 1,
+    Accent = 2,
+    Minimal = 3
+}
+
 /// <summary>
 /// User-configurable application and recognition settings.
 /// </summary>
@@ -30,6 +55,11 @@ public sealed class AppSettings
     public double RippleSpeed { get; set; } = 0.8;
     public bool MinimizeToTray { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
+    public int? WindowX { get; set; }
+    public int? WindowY { get; set; }
+    public int? WindowWidth { get; set; }
+    public int? WindowHeight { get; set; }
+    public bool WindowMaximized { get; set; }
     public bool AutoPauseOnFullscreen { get; set; } = true;
     public GlobalWindowTargetMode WindowTarget { get; set; } = GlobalWindowTargetMode.ActiveWindow;
     public bool ShowActionHudPill { get; set; } = true;
@@ -37,7 +67,20 @@ public sealed class AppSettings
     public Dictionary<string, string> HotCornerActions { get; set; } = [];
     public Dictionary<string, string> ScopeTrailColors { get; set; } = [];
     public string ThemePreference { get; set; } = "System";
+    public string Language { get; set; } = "en";
+    public bool HasCompletedLanguageSetup { get; set; } = false;
     public List<string> IgnoredProcesses { get; set; } = ["mstsc", "vncviewer"];
+
+    // Sneak portal customization
+    public SneakBorderStyle SneakBorderStyle { get; set; } = SneakBorderStyle.Ripple;
+    public bool SneakAnimateBorder { get; set; } = true;
+    public string SneakBorderColorHex { get; set; } = "#8B5CF6";
+    public double SneakBorderThickness { get; set; } = 3.0;
+    public int SneakDefaultDiameter { get; set; } = 380;
+    public double SneakOpacity { get; set; } = 1.0;
+    public double SneakFadeWidth { get; set; } = 0.18;
+    public SneakPillPosition SneakPillPosition { get; set; } = SneakPillPosition.Bottom;
+    public SneakPillStyle SneakPillStyle { get; set; } = SneakPillStyle.DarkGlass;
 }
 
 /// <summary>

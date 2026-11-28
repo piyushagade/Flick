@@ -17,6 +17,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
     private const uint WmSneakCycle = SneakNativeMethods.WM_USER + 205;
     private const uint WmSneakMove = SneakNativeMethods.WM_USER + 206;
     private const uint WmSneakFrameReady = SneakNativeMethods.WM_USER + 207;
+    private const uint WmSneakTogglePark = SneakNativeMethods.WM_USER + 208;
 
     private const nuint TimerId = 1;
     private const uint TimerIntervalMs = 16; // ~60 fps fade & fallback refresh
@@ -55,9 +56,30 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
     private volatile bool _isFadingOut;
     private volatile bool _disposed;
     private volatile bool _showAllWindows;
+    private volatile bool _hasSnapshot;
+    private bool _isEmptyClosing;
+    private float _emptyCloseProgress;
+    private volatile bool _isParked;
+    private int _parkedX;
+    private int _parkedY;
+    private bool _cursorHidden;
+    private nint _blankCursor;
+    private bool _altPHeld;
     private bool _windowShown;
     private float _opacity;
     private int _orbDiameter = DefaultOrbDiameter;
+    private float _animPhase;
+
+    // Appearance settings (updated via Configure)
+    private volatile int _borderMode = 3; // 0=Fade, 1=Solid, 2=Glow, 3=Ripple, 4=None
+    private volatile bool _animateBorder = true;
+    private volatile uint _borderColorRgb = 0x8B5CF6;
+    private volatile float _borderThickness = 3.0f;
+    private volatile float _targetOpacity = 1.0f;
+    private volatile float _fadeWidth = 0.18f;
+    private volatile int _pillPosition; // 0=Bottom, 1=Top, 2=InsideBottom, 3=Hidden
+    private volatile int _pillStyle;    // 0=DarkGlass, 1=LightGlass, 2=Accent, 3=Minimal
+    private volatile int _configuredDiameter = DefaultOrbDiameter;
 
     // Coalesced cursor & frame-ready flags
     private int _movePending;
@@ -78,6 +100,8 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
     // Precomputed radial fade-out alpha LUT (0..255) for current _orbDiameter
     private byte[] _alphaLut = [];
     private int _alphaLutDiameter;
+    private int _alphaLutBorderMode = -1;
+    private float _alphaLutFadeWidth = -1f;
 
     // Stationary virtual-screen orb DIB (eliminates DWM move-vs-surface desync vibration)
     private int _virtX;
@@ -102,6 +126,48 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
     private readonly Dictionary<nint, uint[]> _pixelPool = [];
 
     public bool IsVisible => _isActive;
+
+    public void Configure(
+        int borderMode,
+        bool animateBorder,
+        string borderColorHex,
+        double borderThickness,
+        int defaultDiameter,
+        double opacity,
+        double fadeWidth,
+        int pillPosition,
+        int pillStyle)
+    {
+        _borderMode = Math.Clamp(borderMode, 0, 4);
+        _animateBorder = animateBorder;
+        _borderColorRgb = ParseHexRgb(borderColorHex, 0x8B5CF6);
+        _borderThickness = (float)Math.Clamp(borderThickness, 1.5, 10.0);
+        int clampedDiam = Math.Clamp(defaultDiameter, MinOrbDiameter, MaxOrbDiameter);
+        if (clampedDiam != _configuredDiameter)
+        {
+            _configuredDiameter = clampedDiam;
+            _orbDiameter = clampedDiam;
+        }
+        _targetOpacity = (float)Math.Clamp(opacity, 0.35, 1.0);
+        _fadeWidth = (float)Math.Clamp(fadeWidth, 0.05, 0.45);
+        _pillPosition = Math.Clamp(pillPosition, 0, 3);
+        _pillStyle = Math.Clamp(pillStyle, 0, 3);
+
+        if (_isActive && _hwnd != 0 && !_disposed)
+        {
+            SneakNativeMethods.PostMessage(_hwnd, WmSneakFrameReady, 0, 0);
+        }
+    }
+
+    private static uint ParseHexRgb(string? hex, uint fallback)
+    {
+        if (string.IsNullOrWhiteSpace(hex)) return fallback;
+        string clean = hex.Trim().TrimStart('#');
+        if (clean.Length == 8) clean = clean[2..];
+        return clean.Length == 6 && uint.TryParse(clean, System.Globalization.NumberStyles.HexNumber, null, out uint rgb)
+            ? rgb
+            : fallback;
+    }
 
     public void Start()
     {
@@ -195,6 +261,8 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         _screenDc = SneakNativeMethods.GetDC(0);
         InitVirtualOrbBuffer();
         EnsureAlphaLut(_orbDiameter);
+        CreateBlankCursor();
+        AppDomain.CurrentDomain.ProcessExit += OnProcessExit;
 
         while (SneakNativeMethods.GetMessage(out var msg, 0, 0, 0) > 0)
         {
@@ -202,6 +270,13 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
             SneakNativeMethods.DispatchMessage(ref msg);
         }
 
+        AppDomain.CurrentDomain.ProcessExit -= OnProcessExit;
+        RestoreSystemCursor();
+        if (_blankCursor != 0)
+        {
+            SneakNativeMethods.DestroyCursor(_blankCursor);
+            _blankCursor = 0;
+        }
         UninstallRuntimeHooks();
         ReleaseOrbBuffer();
 
@@ -232,6 +307,11 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         {
             if (!_isActive)
             {
+                if (_pixelPool.Count > 0 || _capBmp != 0)
+                {
+                    _pixelPool.Clear();
+                    ReleaseCaptureBuffer();
+                }
                 _captureWake.WaitOne(500);
                 continue;
             }
@@ -245,10 +325,13 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                 // Ignore transient Win32 errors if a window closes mid-capture.
             }
 
-            if (_isActive && !_disposed && _hwnd != 0 &&
-                Interlocked.Exchange(ref _framePending, 1) == 0)
+            if (_isActive && !_disposed && _hwnd != 0)
             {
-                SneakNativeMethods.PostMessage(_hwnd, WmSneakFrameReady, 0, 0);
+                _hasSnapshot = true;
+                if (Interlocked.Exchange(ref _framePending, 1) == 0)
+                {
+                    SneakNativeMethods.PostMessage(_hwnd, WmSneakFrameReady, 0, 0);
+                }
             }
 
             _captureWake.WaitOne(CaptureIntervalMs);
@@ -477,6 +560,13 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                 }
                 return 0;
 
+            case WmSneakTogglePark:
+                if (_isActive && !_isFadingOut && !_isEmptyClosing)
+                {
+                    TogglePark();
+                }
+                return 0;
+
             case SneakNativeMethods.WM_TIMER when (nuint)wParam == TimerId:
                 RenderTick();
                 return 0;
@@ -509,14 +599,41 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
 
         _isActive = true;
         _isFadingOut = false;
+        _isEmptyClosing = false;
+        _emptyCloseProgress = 0f;
+        _isParked = false;
+        _hasSnapshot = false;
         _opacity = Math.Max(0.2f, _opacity);
-        _prevDirtyRect = default;
 
         EnsureAlphaLut(_orbDiameter);
         InstallRuntimeHooks();
         _captureWake.Set();
-        RenderFrame();
         SneakNativeMethods.SetTimer(_hwnd, TimerId, TimerIntervalMs, 0);
+    }
+
+    private void TogglePark()
+    {
+        if (!_isParked)
+        {
+            if (SneakNativeMethods.GetCursorPos(out var pt))
+            {
+                _parkedX = pt.X;
+                _parkedY = pt.Y;
+            }
+            else
+            {
+                _parkedX = Volatile.Read(ref _cursorX);
+                _parkedY = Volatile.Read(ref _cursorY);
+            }
+            _isParked = true;
+            RestoreSystemCursor();
+        }
+        else
+        {
+            _isParked = false;
+            HideSystemCursor();
+        }
+        RenderFrame();
     }
 
     private void BeginFadeOut()
@@ -527,6 +644,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         }
 
         _isFadingOut = true;
+        RestoreSystemCursor();
         UninstallRuntimeHooks();
     }
 
@@ -534,10 +652,15 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
     {
         _isActive = false;
         _isFadingOut = false;
+        _isEmptyClosing = false;
+        _emptyCloseProgress = 0f;
+        _isParked = false;
+        _hasSnapshot = false;
         _windowShown = false;
         _opacity = 0f;
         _lastRenderedX = int.MinValue;
         _lastRenderedY = int.MinValue;
+        RestoreSystemCursor();
         UninstallRuntimeHooks();
         SneakNativeMethods.KillTimer(_hwnd, TimerId);
         ClearRect(_prevDirtyRect);
@@ -581,7 +704,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
 
     private nint MouseHookCallback(int nCode, nint wParam, nint lParam)
     {
-        if (nCode >= 0 && _isActive && !_isFadingOut)
+        if (nCode >= 0 && _isActive && !_isFadingOut && !_isParked)
         {
             int msg = (int)wParam;
             if (msg == SneakNativeMethods.WM_MOUSEMOVE)
@@ -618,10 +741,44 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         if (nCode >= 0 && _isActive && !_isFadingOut)
         {
             int msg = (int)wParam;
-            if (msg == SneakNativeMethods.WM_KEYDOWN || msg == SneakNativeMethods.WM_SYSKEYDOWN)
+            bool isKeyDown = msg == SneakNativeMethods.WM_KEYDOWN || msg == SneakNativeMethods.WM_SYSKEYDOWN;
+            bool isKeyUp = msg == SneakNativeMethods.WM_KEYUP || msg == SneakNativeMethods.WM_SYSKEYUP;
+
+            if (isKeyDown || isKeyUp)
             {
                 var kbd = Marshal.PtrToStructure<SneakNativeMethods.KBDLLHOOKSTRUCT>(lParam);
                 int vk = (int)kbd.vkCode;
+
+                if (vk == SneakNativeMethods.VK_P)
+                {
+                    if (isKeyUp)
+                    {
+                        if (_altPHeld)
+                        {
+                            _altPHeld = false;
+                            return 1;
+                        }
+                    }
+                    else
+                    {
+                        bool altDown = (kbd.flags & SneakNativeMethods.LLKHF_ALTDOWN) != 0 ||
+                                       (SneakNativeMethods.GetAsyncKeyState(SneakNativeMethods.VK_MENU) & 0x8000) != 0;
+                        if (altDown)
+                        {
+                            if (!_altPHeld)
+                            {
+                                _altPHeld = true;
+                                SneakNativeMethods.PostMessage(_hwnd, WmSneakTogglePark, 0, 0);
+                            }
+                            return 1;
+                        }
+                    }
+                }
+
+                if (!isKeyDown || _isParked)
+                {
+                    return SneakNativeMethods.CallNextHookEx(_keyboardHook, nCode, wParam, lParam);
+                }
 
                 switch (vk)
                 {
@@ -668,7 +825,17 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         }
 
         bool animating = false;
-        if (_isFadingOut)
+        if (_isEmptyClosing)
+        {
+            _emptyCloseProgress += 0.032f;
+            if (_emptyCloseProgress >= 1.0f)
+            {
+                FinishHide();
+                return;
+            }
+            animating = true;
+        }
+        else if (_isFadingOut)
         {
             _opacity -= 0.14f;
             if (_opacity <= 0.01f)
@@ -682,6 +849,21 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         {
             _opacity = Math.Min(1.0f, _opacity + 0.14f);
             animating = true;
+        }
+
+        if (_animateBorder && _borderMode != 4)
+        {
+            _animPhase = (_animPhase + 0.045f) % (MathF.PI * 2f);
+            animating = true;
+        }
+
+        if (_isParked)
+        {
+            if (animating)
+            {
+                RenderFrame();
+            }
+            return;
         }
 
         if (SneakNativeMethods.GetCursorPos(out var pt))
@@ -704,13 +886,22 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
             return;
         }
 
-        if (!SneakNativeMethods.GetCursorPos(out var pt))
+        int cursorX;
+        int cursorY;
+        if (_isParked)
         {
-            return;
+            cursorX = _parkedX;
+            cursorY = _parkedY;
         }
-
-        int cursorX = pt.X;
-        int cursorY = pt.Y;
+        else
+        {
+            if (!SneakNativeMethods.GetCursorPos(out var pt))
+            {
+                return;
+            }
+            cursorX = pt.X;
+            cursorY = pt.Y;
+        }
         Volatile.Write(ref _cursorX, cursorX);
         Volatile.Write(ref _cursorY, cursorY);
         _lastRenderedX = cursorX;
@@ -726,21 +917,61 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
             totalCount = _latestTotalCount;
         }
 
+        if (!_hasSnapshot)
+        {
+            return;
+        }
+
         int d = _orbDiameter;
         int half = d / 2;
         int localX = cursorX - _virtX;
         int localY = cursorY - _virtY;
 
+        if (totalCount == 0 || frames.Count == 0)
+        {
+            if (!_isEmptyClosing)
+            {
+                _isEmptyClosing = true;
+                _emptyCloseProgress = 0f;
+                RestoreSystemCursor();
+                UninstallRuntimeHooks();
+            }
+
+            ClearRect(_prevDirtyRect);
+            float savedOpacity = _opacity;
+            _opacity = Math.Clamp(1f - _emptyCloseProgress * _emptyCloseProgress, 0f, 1f);
+
+            var ringRect = DrawEmptyClosingIndicator(localX, localY, _emptyCloseProgress);
+            var emptyPillRect = DrawLabelPill("No window behind", localX, localY, 44);
+            _opacity = savedOpacity;
+
+            var emptyCurr = UnionRect(ringRect, emptyPillRect);
+            var emptyDirty = UnionRect(_prevDirtyRect, emptyCurr);
+            _prevDirtyRect = emptyCurr;
+            PresentOrbDirty(emptyDirty);
+            return;
+        }
+
+        _isEmptyClosing = false;
+        if (!_isParked && !_isFadingOut)
+        {
+            HideSystemCursor();
+        }
+        EnsureAlphaLut(_orbDiameter);
+
+        int margin = GetBorderMargin();
+
         var currRect = new SneakNativeMethods.RECT
         {
-            Left = Math.Max(0, localX - half),
-            Top = Math.Max(0, localY - half),
-            Right = Math.Min(_virtW, localX + half),
-            Bottom = Math.Min(_virtH, localY + half + LabelFooter)
+            Left = Math.Max(0, localX - half - margin),
+            Top = Math.Max(0, localY - half - margin),
+            Right = Math.Min(_virtW, localX + half + margin),
+            Bottom = Math.Min(_virtH, localY + half + margin)
         };
 
         ClearRect(_prevDirtyRect);
         ComposeOrbFromFrames(cursorX, cursorY, frames);
+        DrawPortalBorder(localX, localY, half);
 
         string label;
         if (totalCount == 0 || frames.Count == 0)
@@ -758,12 +989,25 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
             label = totalCount > 1 ? $"{name} ({activeIdx + 1}/{totalCount})" : name;
         }
 
-        DrawLabelPill(label, localX, localY + half + 2f);
+        if (_isParked)
+        {
+            label = $"{label} • Parked";
+        }
+
+        var pillRect = DrawLabelPill(label, localX, localY, half);
+        currRect = UnionRect(currRect, pillRect);
 
         var dirtyRect = UnionRect(_prevDirtyRect, currRect);
         _prevDirtyRect = currRect;
         PresentOrbDirty(dirtyRect);
     }
+
+    private int GetBorderMargin() => _borderMode switch
+    {
+        1 => (int)MathF.Ceiling(_borderThickness) + 4, // Solid
+        2 => (int)MathF.Ceiling(_borderThickness * 3.5f) + 6, // Glow
+        _ => 2
+    };
 
     private void ClearRect(SneakNativeMethods.RECT rect)
     {
@@ -814,13 +1058,42 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         int orbScreenTop = cursorY - half;
         int orbSurfLeft = orbScreenLeft - _virtX;
         int orbSurfTop = orbScreenTop - _virtY;
-        uint opacityScale = (uint)Math.Clamp((int)(_opacity * 256f), 0, 256);
+        uint opacityScale = (uint)Math.Clamp((int)(_opacity * _targetOpacity * 256f), 0, 256);
         if (opacityScale == 0)
         {
             return;
         }
 
-        // Paint back-to-front using precomputed radial alpha LUT and integer bitshifts (zero Sqrt/float math).
+        // In Fade mode with animation enabled, breathe the feather itself via a tiny 256-byte curve LUT.
+        byte* featherCurve = stackalloc byte[256];
+        bool useFeatherCurve = _borderMode == 0 && _animateBorder;
+        if (useFeatherCurve)
+        {
+            float breath = 0.5f + 0.5f * MathF.Sin(_animPhase * 2f);
+            float scale = 0.86f + 0.14f * breath;
+            featherCurve[0] = 0;
+            featherCurve[255] = 255;
+            for (int i = 1; i < 255; i++)
+            {
+                float t = (i / 255f) * scale;
+                float s = t * t * (3f - 2f * t);
+                featherCurve[i] = (byte)Math.Clamp((int)MathF.Round(255f * s), 0, 255);
+            }
+        }
+
+        // In Ripple mode, apply liquid-glass refraction + chromatic dispersion hugging the portal edge (no visible ring).
+        bool isRipple = _borderMode == 3;
+        float radius = d / 2f;
+        float rippleT = _animateBorder ? (((_animPhase * 3.0f) % (MathF.PI * 2f)) / (MathF.PI * 2f)) : 0.5f;
+        float rippleEase = 1f - MathF.Pow(1f - rippleT, 2.2f);
+        float rippleBand = Math.Max(10f, _borderThickness * 4.5f);
+        float waveR = _animateBorder
+            ? (radius * 0.80f + rippleEase * (radius * 0.18f))
+            : (radius * 0.89f);
+        float rippleFade = _animateBorder ? MathF.Sin(rippleT * MathF.PI) : 0.85f;
+        float rippleStrength = 9.0f * rippleFade;
+
+        // Paint back-to-front using precomputed radial alpha LUT and integer bitshifts.
         for (int f = 0; f < frames.Count; f++)
         {
             var win = frames[f];
@@ -849,6 +1122,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                     int dstRow = (orbSurfTop + y) * _virtW + orbSurfLeft;
                     int srcRow = srcY * winW;
                     int srcXBase = orbScreenLeft - winLeft;
+                    float dy = y - radius;
 
                     for (int x = x0; x < x1; x++)
                     {
@@ -857,6 +1131,10 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                         {
                             continue;
                         }
+                        if (useFeatherCurve && lutA < 255)
+                        {
+                            lutA = featherCurve[lutA];
+                        }
 
                         uint ba = (lutA * opacityScale) >> 8;
                         if (ba == 0)
@@ -864,7 +1142,55 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                             continue;
                         }
 
-                        uint src = srcPtr[srcRow + (srcXBase + x)];
+                        int sx = srcXBase + x;
+                        uint src;
+
+                        if (isRipple)
+                        {
+                            float dx = x - radius;
+                            float dist = MathF.Sqrt(dx * dx + dy * dy);
+                            float delta = MathF.Abs(dist - waveR);
+                            if (delta < rippleBand && dist > 2f)
+                            {
+                                float u = delta / rippleBand;
+                                float bell = MathF.Cos(u * (MathF.PI * 0.5f));
+                                bell *= bell;
+
+                                float invDist = 1f / dist;
+                                float nx = dx * invDist;
+                                float ny = dy * invDist;
+
+                                float dispG = bell * rippleStrength;
+                                float dispR = dispG * 1.18f;
+                                float dispB = dispG * 0.82f;
+
+                                int rx = Math.Clamp((int)MathF.Round(sx - nx * dispR), 0, winW - 1);
+                                int ry = Math.Clamp((int)MathF.Round(srcY - ny * dispR), 0, winH - 1);
+                                int gx = Math.Clamp((int)MathF.Round(sx - nx * dispG), 0, winW - 1);
+                                int gy = Math.Clamp((int)MathF.Round(srcY - ny * dispG), 0, winH - 1);
+                                int bx = Math.Clamp((int)MathF.Round(sx - nx * dispB), 0, winW - 1);
+                                int by = Math.Clamp((int)MathF.Round(srcY - ny * dispB), 0, winH - 1);
+
+                                uint pr = (srcPtr[ry * winW + rx] >> 16) & 0xFFu;
+                                uint pg = (srcPtr[gy * winW + gx] >> 8) & 0xFFu;
+                                uint pb = srcPtr[by * winW + bx] & 0xFFu;
+
+                                if (ba == 255)
+                                {
+                                    _orbPixels[dstRow + x] = 0xFF000000u | (pr << 16) | (pg << 8) | pb;
+                                }
+                                else
+                                {
+                                    pr = (pr * ba) >> 8;
+                                    pg = (pg * ba) >> 8;
+                                    pb = (pb * ba) >> 8;
+                                    _orbPixels[dstRow + x] = (ba << 24) | (pr << 16) | (pg << 8) | pb;
+                                }
+                                continue;
+                            }
+                        }
+
+                        src = srcPtr[srcRow + sx];
                         if (ba == 255)
                         {
                             _orbPixels[dstRow + x] = 0xFF000000u | (src & 0x00FFFFFFu);
@@ -882,9 +1208,59 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         }
     }
 
-    private void DrawLabelPill(string text, float centerX, float pillY)
+    private SneakNativeMethods.RECT DrawEmptyClosingIndicator(int centerX, int centerY, float progress)
     {
-        if (string.IsNullOrWhiteSpace(text) || _orbDc == 0 || pillY + 32f > _virtH)
+        if (_orbDc == 0)
+        {
+            return default;
+        }
+
+        float eased = 1f - MathF.Pow(1f - Math.Clamp(progress, 0f, 1f), 2f);
+        float radius = Math.Max(8f, 52f - eased * 40f);
+        float fade = Math.Clamp(1f - eased, 0f, 1f);
+        byte alpha = (byte)Math.Clamp((int)(225f * fade), 0, 255);
+        if (alpha == 0)
+        {
+            return default;
+        }
+
+        if (SneakNativeMethods.GdipCreateFromHDC(_orbDc, out nint graphics) != 0)
+        {
+            return default;
+        }
+
+        try
+        {
+            SneakNativeMethods.GdipSetSmoothingMode(graphics, 4);
+            uint col = ((uint)alpha << 24) | 0x00F59E0Bu; // Soft amber collapse ring
+            if (SneakNativeMethods.GdipCreatePen1(col, 3.0f, 2, out nint pen) == 0)
+            {
+                SneakNativeMethods.GdipDrawEllipse(
+                    graphics, pen,
+                    centerX - radius, centerY - radius,
+                    radius * 2f, radius * 2f);
+                SneakNativeMethods.GdipDeletePen(pen);
+            }
+
+            int pad = (int)MathF.Ceiling(radius) + 6;
+            return new SneakNativeMethods.RECT
+            {
+                Left = Math.Max(0, centerX - pad),
+                Top = Math.Max(0, centerY - pad),
+                Right = Math.Min(_virtW, centerX + pad),
+                Bottom = Math.Min(_virtH, centerY + pad)
+            };
+        }
+        finally
+        {
+            SneakNativeMethods.GdipDeleteGraphics(graphics);
+        }
+    }
+
+    private void DrawPortalBorder(int centerX, int centerY, int half)
+    {
+        int mode = _borderMode;
+        if (mode == 0 || mode == 3 || mode == 4 || _orbDc == 0) // Fade, Ripple (refraction-only), or None
         {
             return;
         }
@@ -897,17 +1273,108 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         try
         {
             SneakNativeMethods.GdipSetSmoothingMode(graphics, 4);
+            float effOpacity = _opacity * _targetOpacity;
+            uint rgb = _borderColorRgb;
+            float thick = _borderThickness;
+            float left = centerX - half;
+            float top = centerY - half;
+            float diam = half * 2f;
+
+            if (mode == 1) // Solid
+            {
+                byte a = (byte)Math.Clamp((int)(235 * effOpacity), 0, 255);
+                uint col = ((uint)a << 24) | rgb;
+                if (SneakNativeMethods.GdipCreatePen1(col, thick, 2, out nint pen) == 0)
+                {
+                    SneakNativeMethods.GdipDrawEllipse(graphics, pen, left, top, diam, diam);
+                    SneakNativeMethods.GdipDeletePen(pen);
+                }
+
+                if (_animateBorder)
+                {
+                    float deg = _animPhase * (180f / MathF.PI);
+                    byte ha = (byte)Math.Clamp((int)(220 * effOpacity), 0, 255);
+                    uint hiCol = ((uint)ha << 24) | 0x00FFFFFF;
+                    if (SneakNativeMethods.GdipCreatePen1(hiCol, Math.Max(1.5f, thick * 0.7f), 2, out nint hPen) == 0)
+                    {
+                        SneakNativeMethods.GdipDrawArc(graphics, hPen, left, top, diam, diam, deg, 68f);
+                        SneakNativeMethods.GdipDeletePen(hPen);
+                    }
+                }
+            }
+            else if (mode == 2) // Glow
+            {
+                float pulse = _animateBorder ? (0.72f + 0.28f * MathF.Sin(_animPhase * 2f)) : 1.0f;
+                for (int layer = 2; layer >= 0; layer--)
+                {
+                    float w = thick * (layer == 2 ? 3.6f : layer == 1 ? 2.1f : 1.0f);
+                    byte a = (byte)Math.Clamp((int)((layer == 2 ? 48 : layer == 1 ? 105 : 230) * pulse * effOpacity), 0, 255);
+                    if (a == 0) continue;
+                    uint col = ((uint)a << 24) | (layer == 0 ? 0x00FFFFFF : rgb);
+                    if (SneakNativeMethods.GdipCreatePen1(col, w, 2, out nint pen) == 0)
+                    {
+                        SneakNativeMethods.GdipDrawEllipse(graphics, pen, left, top, diam, diam);
+                        SneakNativeMethods.GdipDeletePen(pen);
+                    }
+                }
+
+                if (_animateBorder)
+                {
+                    float deg = _animPhase * (180f / MathF.PI);
+                    byte ha = (byte)Math.Clamp((int)(235 * effOpacity), 0, 255);
+                    if (SneakNativeMethods.GdipCreatePen1(((uint)ha << 24) | 0x00FFFFFF, Math.Max(2f, thick * 0.9f), 2, out nint hPen) == 0)
+                    {
+                        SneakNativeMethods.GdipDrawArc(graphics, hPen, left, top, diam, diam, deg, 55f);
+                        SneakNativeMethods.GdipDeletePen(hPen);
+                    }
+                }
+            }
+        }
+        finally
+        {
+            SneakNativeMethods.GdipDeleteGraphics(graphics);
+        }
+    }
+
+    private SneakNativeMethods.RECT DrawLabelPill(string text, float centerX, float centerY, int half)
+    {
+        if (_pillPosition == 3 || string.IsNullOrWhiteSpace(text) || _orbDc == 0)
+        {
+            return default;
+        }
+
+        float pillY = _pillPosition switch
+        {
+            1 => centerY - half - 34f, // Top
+            2 => centerY + half - 38f, // InsideBottom
+            _ => centerY + half + 4f   // Bottom
+        };
+
+        if (pillY < 2f || pillY + 32f > _virtH)
+        {
+            return default;
+        }
+
+        if (SneakNativeMethods.GdipCreateFromHDC(_orbDc, out nint graphics) != 0)
+        {
+            return default;
+        }
+
+        try
+        {
+            SneakNativeMethods.GdipSetSmoothingMode(graphics, 4);
+            SneakNativeMethods.GdipSetTextRenderingHint(graphics, 4); // AntiAlias (no ClearType fringe on alpha DIB)
 
             if (SneakNativeMethods.GdipCreateFontFamilyFromName("Segoe UI", 0, out nint family) != 0)
             {
-                return;
+                return default;
             }
 
             try
             {
                 if (SneakNativeMethods.GdipCreateFont(family, 15.5f, 1, 2, out nint font) != 0)
                 {
-                    return;
+                    return default;
                 }
 
                 try
@@ -919,13 +1386,42 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                     float pillH = 30f;
                     float pillX = Math.Clamp(centerX - pillW / 2f, 4f, Math.Max(4f, _virtW - pillW - 4f));
 
-                    byte bgAlpha = (byte)(232 * _opacity);
-                    byte fgAlpha = (byte)(255 * _opacity);
-                    uint bgColor = ((uint)bgAlpha << 24) | 0x0012141E;
-                    uint fgColor = ((uint)fgAlpha << 24) | 0x00FFFFFF;
+                    float effOpacity = _opacity * _targetOpacity;
+                    byte bgAlpha = (byte)Math.Clamp((int)(232 * effOpacity), 0, 255);
+                    byte fgAlpha = (byte)Math.Clamp((int)(255 * effOpacity), 0, 255);
 
-                    FillRoundedRect(graphics, pillX, pillY, pillW, pillH, 15f, bgColor);
+                    uint bgRgb = _pillStyle switch
+                    {
+                        1 => 0x00F4F4F8u, // LightGlass
+                        2 => _borderColorRgb, // Accent
+                        _ => 0x0012141Eu  // DarkGlass
+                    };
+                    uint fgRgb = _pillStyle == 1 ? 0x0014161Fu : 0x00FFFFFFu;
 
+                    if (_pillStyle != 3) // Not Minimal
+                    {
+                        uint bgColor = ((uint)bgAlpha << 24) | bgRgb;
+                        FillRoundedRect(graphics, pillX, pillY, pillW, pillH, 15f, bgColor);
+                    }
+                    else
+                    {
+                        // Minimal: subtle drop shadow behind bare text
+                        uint shadowCol = ((uint)(byte)(190 * effOpacity) << 24) | 0x00000000u;
+                        if (SneakNativeMethods.GdipCreateSolidFill(shadowCol, out nint shadowBrush) == 0)
+                        {
+                            var shadowRect = new SneakNativeMethods.RectF
+                            {
+                                X = pillX + 15f,
+                                Y = pillY + 5f,
+                                Width = pillW - 22f,
+                                Height = pillH - 4f
+                            };
+                            SneakNativeMethods.GdipDrawString(graphics, text, text.Length, font, ref shadowRect, 0, shadowBrush);
+                            SneakNativeMethods.GdipDeleteBrush(shadowBrush);
+                        }
+                    }
+
+                    uint fgColor = ((uint)fgAlpha << 24) | fgRgb;
                     if (SneakNativeMethods.GdipCreateSolidFill(fgColor, out nint textBrush) == 0)
                     {
                         var textRect = new SneakNativeMethods.RectF
@@ -938,6 +1434,14 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                         SneakNativeMethods.GdipDrawString(graphics, text, text.Length, font, ref textRect, 0, textBrush);
                         SneakNativeMethods.GdipDeleteBrush(textBrush);
                     }
+
+                    return new SneakNativeMethods.RECT
+                    {
+                        Left = Math.Max(0, (int)MathF.Floor(pillX) - 2),
+                        Top = Math.Max(0, (int)MathF.Floor(pillY) - 2),
+                        Right = Math.Min(_virtW, (int)MathF.Ceiling(pillX + pillW) + 2),
+                        Bottom = Math.Min(_virtH, (int)MathF.Ceiling(pillY + pillH) + 2)
+                    };
                 }
                 finally
                 {
@@ -1091,14 +1595,22 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
 
     private void EnsureAlphaLut(int diameter)
     {
-        if (_alphaLutDiameter == diameter && _alphaLut.Length == diameter * diameter)
+        int mode = _borderMode;
+        float fadeW = _fadeWidth;
+        if (_alphaLutDiameter == diameter &&
+            _alphaLutBorderMode == mode &&
+            MathF.Abs(_alphaLutFadeWidth - fadeW) < 0.001f &&
+            _alphaLut.Length == diameter * diameter)
         {
             return;
         }
 
         var lut = new byte[diameter * diameter];
         float radius = diameter / 2f;
-        float fadeStart = radius * 0.82f;
+        bool isFeathered = mode == 0 || mode == 3;
+        float fadeStart = isFeathered
+            ? radius * Math.Clamp(1f - fadeW, 0.45f, 0.96f)
+            : Math.Max(1f, radius - 1.25f);
         float fadeSpan = Math.Max(1f, radius - fadeStart);
 
         for (int y = 0; y < diameter; y++)
@@ -1118,7 +1630,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                 if (dist > fadeStart)
                 {
                     float t = Math.Clamp((dist - fadeStart) / fadeSpan, 0f, 1f);
-                    a = 1f - (t * t * (3f - 2f * t));
+                    a = isFeathered ? 1f - (t * t * (3f - 2f * t)) : 1f - t;
                 }
                 lut[row + x] = (byte)Math.Clamp((int)MathF.Round(255f * a), 0, 255);
             }
@@ -1126,6 +1638,8 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
 
         _alphaLut = lut;
         _alphaLutDiameter = diameter;
+        _alphaLutBorderMode = mode;
+        _alphaLutFadeWidth = fadeW;
     }
 
     private void ReleaseOrbBuffer()
@@ -1158,6 +1672,57 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         }
     }
 
+    private void CreateBlankCursor()
+    {
+        // 32x32 1bpp transparent cursor: AND = 0xFF (preserve), XOR = 0x00 (no invert)
+        byte[] andMask = new byte[128];
+        Array.Fill(andMask, (byte)0xFF);
+        byte[] xorMask = new byte[128];
+        _blankCursor = SneakNativeMethods.CreateCursor(SneakNativeMethods.GetModuleHandle(null), 0, 0, 32, 32, andMask, xorMask);
+    }
+
+    private void HideSystemCursor()
+    {
+        if (_cursorHidden || _blankCursor == 0)
+        {
+            return;
+        }
+
+        _cursorHidden = true;
+        uint[] ids =
+        [
+            SneakNativeMethods.OCR_NORMAL,
+            SneakNativeMethods.OCR_IBEAM,
+            SneakNativeMethods.OCR_CROSS,
+            SneakNativeMethods.OCR_HAND
+        ];
+
+        foreach (uint id in ids)
+        {
+            nint copy = SneakNativeMethods.CopyIcon(_blankCursor);
+            if (copy != 0)
+            {
+                SneakNativeMethods.SetSystemCursor(copy, id);
+            }
+        }
+    }
+
+    private void RestoreSystemCursor()
+    {
+        if (!_cursorHidden)
+        {
+            return;
+        }
+
+        _cursorHidden = false;
+        SneakNativeMethods.SystemParametersInfo(SneakNativeMethods.SPI_SETCURSORS, 0, 0, 0);
+    }
+
+    private void OnProcessExit(object? sender, EventArgs e)
+    {
+        RestoreSystemCursor();
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -1167,6 +1732,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
 
         _disposed = true;
         _isActive = false;
+        RestoreSystemCursor();
         _captureWake.Set();
 
         if (_threadId != 0)

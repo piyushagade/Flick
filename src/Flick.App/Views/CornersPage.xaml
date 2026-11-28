@@ -2,7 +2,8 @@
 <Page
     x:Class="Flick.App.Views.CornersPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:Flick.App.Localization">
 
     <Grid RowSpacing="18" Padding="0,0,16,16">
         <Grid.RowDefinitions>
@@ -12,8 +13,8 @@
         </Grid.RowDefinitions>
 
         <StackPanel Grid.Row="0" Spacing="2">
-            <TextBlock Text="Corners" Style="{StaticResource TitleTextBlockStyle}" />
-            <TextBlock Text="Trigger window or system actions by moving the cursor to a screen corner." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+            <TextBlock Text="Corners" loc:Localize.Key="Corners.Title" Style="{StaticResource TitleTextBlockStyle}" />
+            <TextBlock Text="Trigger window or system actions by moving the cursor to a screen corner." loc:Localize.Key="Corners.Subtitle" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 
         <!-- Enable Hot-Corners Card -->
@@ -34,8 +35,8 @@
                     <FontIcon Glyph="&#xE744;" FontSize="18" Foreground="White" />
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                    <TextBlock Text="Enable Hot-Corner Triggers" Style="{StaticResource SubtitleTextBlockStyle}" />
-                    <TextBlock Text="Activate an action when your cursor rests in any corner of the display" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <TextBlock Text="Enable Hot-Corner Triggers" loc:Localize.Key="Corners.EnableTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
+                    <TextBlock Text="Activate an action when your cursor rests in any corner of the display" loc:Localize.Key="Corners.EnableDesc" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                 </StackPanel>
                 <ToggleSwitch x:Name="HotCornersToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Toggled="HotCornersToggle_Toggled" />
             </Grid>
@@ -60,10 +61,10 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <ComboBox x:Name="CornerTopLeftCombo" Grid.Row="0" Grid.Column="0" Header="Top-Left Corner" HorizontalAlignment="Stretch" SelectionChanged="HotCornerCombo_Changed" />
-                <ComboBox x:Name="CornerTopRightCombo" Grid.Row="0" Grid.Column="1" Header="Top-Right Corner" HorizontalAlignment="Stretch" SelectionChanged="HotCornerCombo_Changed" />
-                <ComboBox x:Name="CornerBottomLeftCombo" Grid.Row="1" Grid.Column="0" Header="Bottom-Left Corner" HorizontalAlignment="Stretch" SelectionChanged="HotCornerCombo_Changed" />
-                <ComboBox x:Name="CornerBottomRightCombo" Grid.Row="1" Grid.Column="1" Header="Bottom-Right Corner" HorizontalAlignment="Stretch" SelectionChanged="HotCornerCombo_Changed" />
+                <ComboBox x:Name="CornerTopLeftCombo" Grid.Row="0" Grid.Column="0" Header="Top-Left Corner" loc:Localize.Header="Corners.TopLeft" HorizontalAlignment="Stretch" SelectionChanged="HotCornerCombo_Changed" />
+                <ComboBox x:Name="CornerTopRightCombo" Grid.Row="0" Grid.Column="1" Header="Top-Right Corner" loc:Localize.Header="Corners.TopRight" HorizontalAlignment="Stretch" SelectionChanged="HotCornerCombo_Changed" />
+                <ComboBox x:Name="CornerBottomLeftCombo" Grid.Row="1" Grid.Column="0" Header="Bottom-Left Corner" loc:Localize.Header="Corners.BottomLeft" HorizontalAlignment="Stretch" SelectionChanged="HotCornerCombo_Changed" />
+                <ComboBox x:Name="CornerBottomRightCombo" Grid.Row="1" Grid.Column="1" Header="Bottom-Right Corner" loc:Localize.Header="Corners.BottomRight" HorizontalAlignment="Stretch" SelectionChanged="HotCornerCombo_Changed" />
             </Grid>
         </Border>
     </Grid>
