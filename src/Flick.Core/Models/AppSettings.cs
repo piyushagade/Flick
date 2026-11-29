@@ -69,6 +69,7 @@ public sealed class AppSettings
     public string ThemePreference { get; set; } = "System";
     public string Language { get; set; } = "en";
     public bool HasCompletedLanguageSetup { get; set; } = false;
+    public bool HasCompletedTriggerSetup { get; set; } = false;
     public List<string> IgnoredProcesses { get; set; } = ["mstsc", "vncviewer"];
 
     // Sneak portal customization

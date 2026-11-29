@@ -64,7 +64,9 @@ public sealed partial class MainWindow : Window
     {
         if (_languagePromptHandled) return;
         if (args.WindowActivationState == WindowActivationState.Deactivated) return;
-        if (App.Engine.Profile.Settings.HasCompletedLanguageSetup)
+
+        var settings = App.Engine.Profile.Settings;
+        if (settings.HasCompletedLanguageSetup && settings.HasCompletedTriggerSetup)
         {
             _languagePromptHandled = true;
             return;
@@ -75,19 +77,32 @@ public sealed partial class MainWindow : Window
             if (root.IsLoaded)
             {
                 _languagePromptHandled = true;
-                _ = ShowFirstRunLanguageDialogAsync(root.XamlRoot);
+                _ = RunFirstRunSetupAsync(root.XamlRoot);
             }
             else
             {
                 void OnRootLoaded(object s, RoutedEventArgs e)
                 {
                     root.Loaded -= OnRootLoaded;
-                    if (_languagePromptHandled || App.Engine.Profile.Settings.HasCompletedLanguageSetup) return;
+                    if (_languagePromptHandled) return;
                     _languagePromptHandled = true;
-                    _ = ShowFirstRunLanguageDialogAsync(root.XamlRoot);
+                    _ = RunFirstRunSetupAsync(root.XamlRoot);
                 }
                 root.Loaded += OnRootLoaded;
             }
+        }
+    }
+
+    private async Task RunFirstRunSetupAsync(XamlRoot xamlRoot)
+    {
+        if (!App.Engine.Profile.Settings.HasCompletedLanguageSetup)
+        {
+            await ShowFirstRunLanguageDialogAsync(xamlRoot);
+        }
+
+        if (!App.Engine.Profile.Settings.HasCompletedTriggerSetup)
+        {
+            await ShowFirstRunTriggerSetupDialogAsync(xamlRoot);
         }
     }
 
@@ -207,6 +222,176 @@ public sealed partial class MainWindow : Window
         App.Engine.Profile.Settings.HasCompletedLanguageSetup = true;
         App.Engine.SaveProfile();
         ((App)Application.Current).ApplyLanguage(chosenCode);
+    }
+
+    private async Task ShowFirstRunTriggerSetupDialogAsync(XamlRoot xamlRoot)
+    {
+        var s = App.Engine.Profile.Settings;
+
+        var headerPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        headerPanel.Children.Add(new FontIcon
+        {
+            Glyph = "\uE71D",
+            FontSize = 20,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+        headerPanel.Children.Add(new TextBlock
+        {
+            Text = "Choose Your Triggers",
+            FontSize = 20,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var subtitleText = new TextBlock
+        {
+            Text = "Select which triggers you want Flick to listen for. Mouse gestures are active whenever Flick is enabled. You can change these anytime in Settings.",
+            TextWrapping = TextWrapping.Wrap,
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+        };
+
+        static CheckBox MakeTriggerOption(string title, string description, bool isChecked)
+        {
+            var stack = new StackPanel { Spacing = 2 };
+            stack.Children.Add(new TextBlock
+            {
+                Text = title,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+            });
+            stack.Children.Add(new TextBlock
+            {
+                Text = description,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+            });
+            return new CheckBox
+            {
+                IsChecked = isChecked,
+                Content = stack
+            };
+        }
+
+        var touchpadCheck = MakeTriggerOption(
+            "Precision Touchpad",
+            "Multi-finger swipes, taps, and pinches on Precision Touchpad.",
+            s.EnableTouchpadGestures);
+        var chordsCheck = MakeTriggerOption(
+            "Keyboard Chords",
+            "Simultaneous and sequence key combinations.",
+            s.EnableKeyboardChords);
+        var textExpansionCheck = MakeTriggerOption(
+            "Text Expansion",
+            "Expand short abbreviations into full text snippets.",
+            s.EnableTextExpansion);
+        var eventsCheck = MakeTriggerOption(
+            "System & App Events",
+            "React to app launches, window states, lock/login, and display changes.",
+            s.EnableSystemEvents);
+        var hotCornersCheck = MakeTriggerOption(
+            "Hot Corners",
+            "Trigger actions when moving the cursor to screen corners.",
+            s.EnableHotCorners);
+        var knockCheck = MakeTriggerOption(
+            "Knock Detection",
+            "Detect physical knock patterns on your desk or laptop. Requires continuous microphone use.",
+            s.EnableKnockDetection);
+
+        var micCombo = new ComboBox
+        {
+            Header = "Microphone for Knock Detection",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        micCombo.Items.Add(new ComboBoxItem { Content = "Default microphone", Tag = string.Empty });
+        int selectedMicIndex = 0;
+        var mics = Flick.App.Services.KnockAudioService.GetAvailableMicrophones();
+        for (int i = 0; i < mics.Count; i++)
+        {
+            string micName = mics[i];
+            micCombo.Items.Add(new ComboBoxItem { Content = micName, Tag = micName });
+            if (!string.IsNullOrWhiteSpace(s.KnockMicrophoneName) &&
+                string.Equals(s.KnockMicrophoneName, micName, StringComparison.OrdinalIgnoreCase))
+            {
+                selectedMicIndex = i + 1;
+            }
+        }
+        micCombo.SelectedIndex = selectedMicIndex;
+
+        var knockMicInfo = new InfoBar
+        {
+            Severity = InfoBarSeverity.Informational,
+            IsOpen = true,
+            IsClosable = false,
+            Title = "Continuous Microphone Use",
+            Message = "Knock Detection keeps the selected microphone open in shared mode while enabled. Other apps (Zoom, Teams, Discord, etc.) can still use the mic normally, though Windows will show the mic-in-use indicator."
+        };
+
+        var knockOptionsPanel = new StackPanel
+        {
+            Spacing = 10,
+            Margin = new Thickness(28, 2, 0, 0),
+            Visibility = knockCheck.IsChecked == true ? Visibility.Visible : Visibility.Collapsed
+        };
+        knockOptionsPanel.Children.Add(knockMicInfo);
+        knockOptionsPanel.Children.Add(micCombo);
+
+        void UpdateKnockPanel()
+        {
+            knockOptionsPanel.Visibility = knockCheck.IsChecked == true
+                ? Visibility.Visible
+                : Visibility.Collapsed;
+        }
+        knockCheck.Checked += (_, _) => UpdateKnockPanel();
+        knockCheck.Unchecked += (_, _) => UpdateKnockPanel();
+
+        var listPanel = new StackPanel { Spacing = 10 };
+        listPanel.Children.Add(touchpadCheck);
+        listPanel.Children.Add(chordsCheck);
+        listPanel.Children.Add(textExpansionCheck);
+        listPanel.Children.Add(eventsCheck);
+        listPanel.Children.Add(hotCornersCheck);
+        listPanel.Children.Add(knockCheck);
+        listPanel.Children.Add(knockOptionsPanel);
+
+        var scroll = new ScrollViewer
+        {
+            Content = listPanel,
+            MaxHeight = 380,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+        };
+
+        var contentPanel = new StackPanel { Spacing = 14, MinWidth = 420 };
+        contentPanel.Children.Add(subtitleText);
+        contentPanel.Children.Add(scroll);
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = xamlRoot,
+            Title = headerPanel,
+            Content = contentPanel,
+            PrimaryButtonText = "Continue",
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        await dialog.ShowAsync();
+
+        s.EnableTouchpadGestures = touchpadCheck.IsChecked == true;
+        s.EnableKeyboardChords = chordsCheck.IsChecked == true;
+        s.EnableTextExpansion = textExpansionCheck.IsChecked == true;
+        s.EnableSystemEvents = eventsCheck.IsChecked == true;
+        s.EnableHotCorners = hotCornersCheck.IsChecked == true;
+        s.EnableKnockDetection = knockCheck.IsChecked == true;
+        if (micCombo.SelectedItem is ComboBoxItem micItem && micItem.Tag is string micTag)
+        {
+            s.KnockMicrophoneName = string.IsNullOrWhiteSpace(micTag) ? null : micTag;
+        }
+        s.HasCompletedTriggerSetup = true;
+        App.Engine.SaveProfile();
     }
 
     private void RestoreWindowBounds()
