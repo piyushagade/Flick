@@ -18,7 +18,8 @@ public readonly record struct TouchpadGestureResult(
     TouchpadGestureKind Kind,
     int FingerCount,
     IReadOnlyList<GesturePoint> CentroidPath,
-    IReadOnlyList<IReadOnlyList<GesturePoint>> FingerPaths);
+    IReadOnlyList<IReadOnlyList<GesturePoint>> FingerPaths,
+    double MedianFingerSpread = 0);
 
 /// <summary>
 /// Stateful tracker that converts Precision Touchpad contact frames into
@@ -28,6 +29,7 @@ public sealed class TouchpadGestureTracker
 {
     private readonly List<GesturePoint> _centroidPath = [];
     private readonly Dictionary<int, List<GesturePoint>> _fingerPaths = [];
+    private readonly List<double> _spreadSamples = [];
     private int _peakFingers;
     private double _initialPinchSpread;
     private double _lastPinchSpread;
@@ -71,6 +73,8 @@ public sealed class TouchpadGestureTracker
             {
                 _initialPinchSpread = ComputeSpread(contacts, centroid);
                 _lastPinchSpread = _initialPinchSpread;
+                _spreadSamples.Clear();
+                _spreadSamples.Add(_initialPinchSpread);
             }
             return null;
         }
@@ -87,6 +91,8 @@ public sealed class TouchpadGestureTracker
             {
                 _initialPinchSpread = ComputeSpread(contacts, centroid);
                 _lastPinchSpread = _initialPinchSpread;
+                _spreadSamples.Clear();
+                _spreadSamples.Add(_initialPinchSpread);
             }
             return null;
         }
@@ -128,6 +134,7 @@ public sealed class TouchpadGestureTracker
             if (contacts.Count >= 2)
             {
                 _lastPinchSpread = ComputeSpread(contacts, centroid);
+                _spreadSamples.Add(_lastPinchSpread);
             }
         }
 
@@ -147,6 +154,7 @@ public sealed class TouchpadGestureTracker
             : 0;
 
         var fingerPaths = SnapshotFingerPaths();
+        double medianSpread = ComputeMedianSpread();
 
         if (_peakFingers >= 2 && _initialPinchSpread > 0.02)
         {
@@ -158,7 +166,8 @@ public sealed class TouchpadGestureTracker
                     delta < 0 ? TouchpadGestureKind.PinchIn : TouchpadGestureKind.PinchOut,
                     _peakFingers,
                     [.. _centroidPath],
-                    fingerPaths);
+                    fingerPaths,
+                    medianSpread);
             }
         }
 
@@ -168,7 +177,8 @@ public sealed class TouchpadGestureTracker
                 TouchpadGestureKind.Swipe,
                 _peakFingers,
                 [.. _centroidPath],
-                fingerPaths);
+                fingerPaths,
+                medianSpread);
         }
 
         if (pathLength <= MaxTapMovement && (endTime - _sessionStart) <= MaxTapDuration)
@@ -177,10 +187,36 @@ public sealed class TouchpadGestureTracker
                 TouchpadGestureKind.Tap,
                 _peakFingers,
                 [.. _centroidPath],
-                fingerPaths);
+                fingerPaths,
+                medianSpread);
         }
 
         return null;
+    }
+
+    public static FingerSpacingMode ClassifyFingerSpacing(double spread) => spread switch
+    {
+        <= 0 => FingerSpacingMode.Any,
+        < 0.14 => FingerSpacingMode.Small,
+        <= 0.26 => FingerSpacingMode.Medium,
+        _ => FingerSpacingMode.Large
+    };
+
+    public static bool MatchesFingerSpacing(double spread, FingerSpacingMode expected) => expected switch
+    {
+        FingerSpacingMode.Any => true,
+        FingerSpacingMode.Small => spread > 0 && spread <= 0.155,
+        FingerSpacingMode.Medium => spread >= 0.125 && spread <= 0.285,
+        FingerSpacingMode.Large => spread >= 0.245,
+        _ => true
+    };
+
+    private double ComputeMedianSpread()
+    {
+        if (_spreadSamples.Count == 0) return 0;
+        var sorted = new List<double>(_spreadSamples);
+        sorted.Sort();
+        return sorted[sorted.Count / 2];
     }
 
     public void Reset()
@@ -189,6 +225,7 @@ public sealed class TouchpadGestureTracker
         _peakFingers = 0;
         _centroidPath.Clear();
         _fingerPaths.Clear();
+        _spreadSamples.Clear();
         _initialPinchSpread = 0;
         _lastPinchSpread = 0;
     }

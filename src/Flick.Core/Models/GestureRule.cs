@@ -18,6 +18,11 @@ public sealed class GestureSequenceStep
     public string GestureId { get; set; } = string.Empty;
     public GestureInputSource InputSource { get; set; } = GestureInputSource.Any;
     public int FingerCount { get; set; } = 0;
+    public int RequiredRepetitions { get; set; } = 1;
+    public bool IgnoreStartPoint { get; set; } = false;
+    public bool IgnoreAspectRatio { get; set; } = false;
+    public bool MatchFingerFormation { get; set; } = false;
+    public FingerSpacingMode FingerSpacing { get; set; } = FingerSpacingMode.Any;
 }
 
 /// <summary>
@@ -81,6 +86,26 @@ public sealed class GestureRule
     /// Optional normalized [0..1] finger coordinates for accurate tap previews.
     /// </summary>
     public List<GesturePoint>? PreviewTapPoints { get; set; }
+
+    /// <summary>
+    /// For closed shapes (circles/ovals): match regardless of where on the loop the stroke starts/ends or CW/CCW direction.
+    /// </summary>
+    public bool IgnoreStartPoint { get; set; } = false;
+
+    /// <summary>
+    /// Stretch width and height independently when normalizing so circles and ovals match each other.
+    /// </summary>
+    public bool IgnoreAspectRatio { get; set; } = false;
+
+    /// <summary>
+    /// Normalize all fingers in a shared bounding box so inter-finger spacing and relative positions must match.
+    /// </summary>
+    public bool MatchFingerFormation { get; set; } = false;
+
+    /// <summary>
+    /// Optional inter-finger spacing bucket (Any, Small, Medium, Large) for multi-finger touchpad gestures.
+    /// </summary>
+    public FingerSpacingMode FingerSpacing { get; set; } = FingerSpacingMode.Any;
 
     public bool IsEnabled { get; set; } = true;
 

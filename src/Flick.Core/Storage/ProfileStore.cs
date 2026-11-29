@@ -69,6 +69,8 @@ public sealed class ProfileStore
                         }
                     }
 
+                    MigrateLegacyPadScaledTouchpadGestures(loaded.Gestures);
+
                     return loaded;
                 }
             }
@@ -95,5 +97,50 @@ public sealed class ProfileStore
         string json = JsonSerializer.Serialize(profile, JsonOptions);
         File.WriteAllText(tempPath, json);
         File.Move(tempPath, ProfilePath, overwrite: true);
+    }
+
+    /// <summary>
+    /// Converts legacy custom multi-finger touchpad gestures that were saved in stretched
+    /// editor-pad pixel coordinates (20 + x * 340, 20 + y * 105) back into normalized [0..1]
+    /// coordinates so aspect-preserving recognition matches runtime touchpad strokes.
+    /// </summary>
+    private static void MigrateLegacyPadScaledTouchpadGestures(List<GestureDefinition> gestures)
+    {
+        const double padMargin = 20.0;
+        const double padUsableWidth = 340.0;  // 380 - 40
+        const double padUsableHeight = 105.0; // 145 - 40
+
+        foreach (var g in gestures)
+        {
+            if (g.IsBuiltIn || g.FingerStrokes is not { Count: > 1 })
+            {
+                continue;
+            }
+
+            bool hasPadScaledFingerStrokes = g.FingerStrokes.Any(stroke =>
+                stroke.Any(p => p.X > 1.5 || p.Y > 1.5));
+
+            if (!hasPadScaledFingerStrokes)
+            {
+                continue;
+            }
+
+            g.FingerStrokes = g.FingerStrokes
+                .Select(stroke => stroke
+                    .Select(p => new GesturePoint(
+                        Math.Clamp((p.X - padMargin) / padUsableWidth, 0.0, 1.0),
+                        Math.Clamp((p.Y - padMargin) / padUsableHeight, 0.0, 1.0)))
+                    .ToList())
+                .ToList();
+
+            if (g.Points.Any(p => p.X > 1.5 || p.Y > 1.5))
+            {
+                g.Points = g.Points
+                    .Select(p => new GesturePoint(
+                        Math.Clamp((p.X - padMargin) / padUsableWidth, 0.0, 1.0),
+                        Math.Clamp((p.Y - padMargin) / padUsableHeight, 0.0, 1.0)))
+                    .ToList();
+            }
+        }
     }
 }

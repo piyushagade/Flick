@@ -134,6 +134,9 @@ public sealed class GestureEngineService : IDisposable
         _onRecordTouchpadLive = onTouchpadLive;
         _onRecordTouchpadCompleted = onTouchpadCompleted;
         _isRecording = true;
+        _sequenceTracker.Reset();
+        CancelSequenceTimeout();
+        _hook.ClearScrollSuppression();
         _overlay.Clear();
         ApplySettingsToRuntime();
     }
@@ -178,6 +181,10 @@ public sealed class GestureEngineService : IDisposable
     public void ApplySettingsToRuntime()
     {
         _hook.IsEnabled = Profile.Settings.IsEnabled && !_isRecording;
+        if (!_hook.IsEnabled)
+        {
+            _hook.ClearScrollSuppression();
+        }
         _hook.TriggerButton = Profile.Settings.TriggerButton;
         _hook.MinimumStrokeLength = Profile.Settings.MinimumStrokeLength;
         // Keep touchpad hook active during recording so multi-finger gestures can be captured without clicking.
@@ -261,6 +268,49 @@ public sealed class GestureEngineService : IDisposable
         return Profile.Settings.TrailColorHex;
     }
 
+    private GestureMatchOptions ResolveMatchOptions(string gestureId, GestureInputSource source, int fingerCount)
+    {
+        bool ignoreStart = false;
+        bool ignoreAspect = false;
+        bool matchFormation = false;
+
+        foreach (var rule in Profile.Rules)
+        {
+            if (!rule.IsEnabled || rule.TriggerType != TriggerType.Gesture)
+            {
+                continue;
+            }
+
+            bool matchesPrimary = string.Equals(rule.GestureId, gestureId, StringComparison.Ordinal) &&
+                (rule.InputSource == GestureInputSource.Any || rule.InputSource == source) &&
+                (source != GestureInputSource.Touchpad || rule.FingerCount == 0 || rule.FingerCount == fingerCount);
+
+            if (matchesPrimary)
+            {
+                ignoreStart |= rule.IgnoreStartPoint;
+                ignoreAspect |= rule.IgnoreAspectRatio;
+                matchFormation |= rule.MatchFingerFormation;
+            }
+
+            if (rule.FollowUpGestures is { Count: > 0 })
+            {
+                foreach (var step in rule.FollowUpGestures)
+                {
+                    if (string.Equals(step.GestureId, gestureId, StringComparison.Ordinal) &&
+                        (step.InputSource == GestureInputSource.Any || step.InputSource == source) &&
+                        (source != GestureInputSource.Touchpad || step.FingerCount == 0 || step.FingerCount == fingerCount))
+                    {
+                        ignoreStart |= step.IgnoreStartPoint || rule.IgnoreStartPoint;
+                        ignoreAspect |= step.IgnoreAspectRatio || rule.IgnoreAspectRatio;
+                        matchFormation |= step.MatchFingerFormation || rule.MatchFingerFormation;
+                    }
+                }
+            }
+        }
+
+        return new GestureMatchOptions(ignoreStart, ignoreAspect, matchFormation);
+    }
+
     private string? ResolveLiveHudLabel(
         IReadOnlyList<GesturePoint> points,
         GestureInputSource source,
@@ -269,7 +319,12 @@ public sealed class GestureEngineService : IDisposable
     {
         var foreground = _foreground.GetForegroundApp();
         var mods = ForegroundWindowService.GetActiveModifiers();
-        var ranked = _recognizer.RecognizeRanked(points, Profile.Gestures, Profile.Settings.RecognitionThreshold, fingerPaths);
+        var ranked = _recognizer.RecognizeRanked(
+            points,
+            Profile.Gestures,
+            Profile.Settings.RecognitionThreshold,
+            fingerPaths,
+            gid => ResolveMatchOptions(gid, source, fingerCount));
 
         foreach (var candidate in ranked)
         {
@@ -405,7 +460,11 @@ public sealed class GestureEngineService : IDisposable
         }
 
         var mods = ForegroundWindowService.GetActiveModifiers();
-        var ranked = _recognizer.RecognizeRanked(points, Profile.Gestures, Profile.Settings.RecognitionThreshold);
+        var ranked = _recognizer.RecognizeRanked(
+            points,
+            Profile.Gestures,
+            Profile.Settings.RecognitionThreshold,
+            optionsResolver: gid => ResolveMatchOptions(gid, GestureInputSource.Mouse, 0));
 
         if (ranked.Count == 0)
         {
@@ -469,52 +528,107 @@ public sealed class GestureEngineService : IDisposable
         int fingerCount,
         ModifierKeyFilter mods,
         out string? matchedGestureId,
-        GesturePoint? cursorPoint = null)
+        GesturePoint? cursorPoint = null,
+        double fingerSpread = 0)
     {
         matchedGestureId = null;
         bool isMouse = source == GestureInputSource.Mouse;
 
         // 1. Check if this gesture advances an in-progress multi-gesture sequence.
-        var seqAdvance = _sequenceTracker.TryAdvance(candidateGestureIds, source, fingerCount);
+        var seqAdvance = _sequenceTracker.TryAdvance(candidateGestureIds, source, fingerCount, fingerSpread: fingerSpread);
         if (seqAdvance is { } adv)
         {
             if (adv.CompletedRule is not null)
             {
                 CancelSequenceTimeout();
+                _hook.SuppressScrollEvents = false;
+                if (source == GestureInputSource.Touchpad)
+                {
+                    // Absorb any brief trailing touchpad scroll inertia right as fingers lift.
+                    _hook.SuppressScrollFor(TimeSpan.FromMilliseconds(200));
+                }
                 return (TryExecuteRule(adv.CompletedRule, foreground.WindowHandle, isMouse, cursorPoint), adv.CompletedRule.Name, adv.CompletedRule);
             }
 
             if (adv.PendingRule is not null)
             {
                 ResetSequenceTimeout(foreground.ProcessName);
+                _hook.SuppressScrollEvents = _sequenceTracker.ExpectsTouchpadStep;
                 return (false, $"{adv.PendingRule.Name} (Step {adv.CurrentStep}/{adv.TotalSteps})", adv.PendingRule);
             }
         }
+        else if (!_sequenceTracker.HasActiveSequence)
+        {
+            _hook.SuppressScrollEvents = false;
+        }
 
-        // 2. Otherwise find the best matching rule for any recognized candidate.
-        GestureRule? rule = null;
+        // 2. Otherwise collect all matching rules across recognized candidates, preferring the highest priority tier.
+        var allMatches = new List<(GestureRule Rule, int Priority, string GestureId)>();
+        var seenRuleIds = new HashSet<string>(StringComparer.Ordinal);
         foreach (string gid in candidateGestureIds)
         {
-            var found = _ruleMatcher.FindBestMatch(gid, foreground.ProcessName, Profile.Rules, source, fingerCount, foreground.WindowTitle, mods);
-            if (found is not null)
+            var found = _ruleMatcher.FindMatches(gid, foreground.ProcessName, Profile.Rules, source, fingerCount, foreground.WindowTitle, mods, fingerSpread);
+            foreach (var (r, p) in found)
             {
-                matchedGestureId = gid;
-                rule = found;
-                break;
+                if (seenRuleIds.Add(r.Id))
+                {
+                    allMatches.Add((r, p, gid));
+                }
             }
         }
 
-        if (rule is null)
+        if (allMatches.Count == 0)
         {
             return (false, "No action bound", null);
         }
 
-        // 3. If this rule requires follow-up gestures, start its sequence and wait.
-        if (rule.FollowUpGestures is { Count: > 0 })
+        int topPriority = allMatches.Max(m => m.Priority);
+        var topMatches = allMatches.Where(m => m.Priority == topPriority).ToList();
+        matchedGestureId = topMatches[0].GestureId;
+        var rule = topMatches[0].Rule;
+
+        // 3. If any top-priority matching rule requires follow-up gestures, start all matching sequence branches together.
+        var sequenceRules = topMatches
+            .Where(m => m.Rule.FollowUpGestures is { Count: > 0 })
+            .Select(m => m.Rule)
+            .ToList();
+
+        if (sequenceRules.Count > 0)
         {
-            var started = _sequenceTracker.BeginSequence(rule);
-            ResetSequenceTimeout(foreground.ProcessName);
-            return (false, $"{rule.Name} (Step {started.CurrentStep}/{started.TotalSteps})", rule);
+            var readySequences = new List<GestureRule>(sequenceRules.Count);
+            RepetitionCheckResult? pendingRep = null;
+            GestureRule? pendingRepRule = null;
+
+            foreach (var seqRule in sequenceRules)
+            {
+                if (seqRule.RequiredRepetitions > 1)
+                {
+                    var seqRep = _repetitionGate.RegisterMatch(seqRule);
+                    if (!seqRep.ShouldExecute)
+                    {
+                        pendingRep ??= seqRep;
+                        pendingRepRule ??= seqRule;
+                        continue;
+                    }
+                }
+                readySequences.Add(seqRule);
+            }
+
+            if (readySequences.Count > 0)
+            {
+                var started = _sequenceTracker.BeginSequence(readySequences);
+                ResetSequenceTimeout(foreground.ProcessName);
+                _hook.SuppressScrollEvents = _sequenceTracker.ExpectsTouchpadStep;
+                string branchLabel = readySequences.Count > 1
+                    ? $"{readySequences[0].Name} (+{readySequences.Count - 1} more)"
+                    : readySequences[0].Name;
+                return (false, $"{branchLabel} (Step {started.CurrentStep}/{started.TotalSteps})", readySequences[0]);
+            }
+
+            if (pendingRep is { } pr && pendingRepRule is not null)
+            {
+                return (false, $"{pendingRepRule.Name} ({pr.CurrentCount}/{pr.RequiredCount})", pendingRepRule);
+            }
         }
 
         // 4. Otherwise apply RepetitionGate.
@@ -669,7 +783,12 @@ public sealed class GestureEngineService : IDisposable
                 if (matchedGesture is not null) candidateIds.Add(matchedGesture.Id);
                 break;
             case TouchpadGestureKind.Swipe:
-                var ranked = _recognizer.RecognizeRanked(tpResult.CentroidPath, Profile.Gestures, Profile.Settings.RecognitionThreshold, tpResult.FingerPaths);
+                var ranked = _recognizer.RecognizeRanked(
+                    tpResult.CentroidPath,
+                    Profile.Gestures,
+                    Profile.Settings.RecognitionThreshold,
+                    tpResult.FingerPaths,
+                    gid => ResolveMatchOptions(gid, GestureInputSource.Touchpad, tpResult.FingerCount));
                 if (ranked.Count > 0)
                 {
                     matchedGesture = ranked[0].Gesture;
@@ -698,7 +817,8 @@ public sealed class GestureEngineService : IDisposable
             GestureInputSource.Touchpad,
             tpResult.FingerCount,
             mods,
-            out string? overriddenId);
+            out string? overriddenId,
+            fingerSpread: tpResult.MedianFingerSpread);
 
         if (overriddenId is not null)
         {
@@ -801,6 +921,7 @@ public sealed class GestureEngineService : IDisposable
         if (_sequenceTracker.HasActiveSequence)
         {
             _sequenceTracker.Reset();
+            _hook.ClearScrollSuppression();
             if (Profile.Settings.ShowRippleEffect && NativeMethods.GetCursorPos(out var cursorPt))
             {
                 ConfigureOverlayForCurrentApp(_sequenceProcessName);
@@ -812,6 +933,7 @@ public sealed class GestureEngineService : IDisposable
     public void Dispose()
     {
         CancelSequenceTimeout();
+        _hook.ClearScrollSuppression();
         _hotCorners.Dispose();
         _hook.Dispose();
         _touchpadHook.Dispose();

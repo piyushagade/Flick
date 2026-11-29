@@ -32,24 +32,45 @@
                 Title="Windows Touchpad Conflict"
                 loc:Localize.Key="Home.ConflictTitle">
                 <InfoBar.Content>
-                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,12">
-                        <Button
-                            x:Name="FixConflictsButton"
-                            Content="Disable in Registry"
-                            loc:Localize.Key="Home.DisableInRegistry"
-                            Style="{StaticResource AccentButtonStyle}"
-                            Click="FixConflicts_Click" />
-                        <Button
-                            x:Name="SignOutButton"
-                            Content="Sign Out Now"
-                            loc:Localize.Key="Home.SignOutNow"
-                            Style="{StaticResource AccentButtonStyle}"
+                    <StackPanel Spacing="10" Margin="0,2,0,12">
+                        <Border
+                            x:Name="PanConflictTipPanel"
                             Visibility="Collapsed"
-                            Click="SignOutNow_Click" />
-                        <Button
-                            Content="Open Touchpad Settings"
-                            loc:Localize.Key="Home.OpenTouchpadSettings"
-                            Click="OpenTouchpadSettings_Click" />
+                            Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                            CornerRadius="6"
+                            Padding="10,8">
+                            <StackPanel Spacing="4">
+                                <TextBlock
+                                    x:Name="PanTipRecommendedText"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Foreground="{ThemeResource TextFillColorPrimaryBrush}"
+                                    TextWrapping="Wrap" />
+                                <TextBlock
+                                    x:Name="PanTipAlternativeText"
+                                    Style="{StaticResource CaptionTextBlockStyle}"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button
+                                x:Name="FixConflictsButton"
+                                Content="Disable in Registry"
+                                loc:Localize.Key="Home.DisableInRegistry"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Click="FixConflicts_Click" />
+                            <Button
+                                x:Name="SignOutButton"
+                                Content="Sign Out Now"
+                                loc:Localize.Key="Home.SignOutNow"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Visibility="Collapsed"
+                                Click="SignOutNow_Click" />
+                            <Button
+                                Content="Open Touchpad Settings"
+                                loc:Localize.Key="Home.OpenTouchpadSettings"
+                                Click="OpenTouchpadSettings_Click" />
+                        </StackPanel>
                     </StackPanel>
                 </InfoBar.Content>
             </InfoBar>

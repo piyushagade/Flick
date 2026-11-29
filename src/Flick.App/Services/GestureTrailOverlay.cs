@@ -12,7 +12,9 @@ public sealed class GestureTrailOverlay : IDisposable
 {
     private const uint WmUpdateTrail = NativeMethods.WM_USER + 101;
     private const uint WmClearTrail = NativeMethods.WM_USER + 102;
-    private const uint WmRenderRipple = NativeMethods.WM_USER + 103;
+    private const uint WmStartRipple = NativeMethods.WM_USER + 104;
+    private const nuint RippleCaptureTimerId = 1;
+    private const nuint RippleFrameTimerId = 2;
 
     private Thread? _thread;
     private nint _hwnd;
@@ -25,11 +27,15 @@ public sealed class GestureTrailOverlay : IDisposable
     private string? _pendingHudText;
     private GesturePoint _pendingHudPos;
     private GesturePoint _rippleOrigin;
-    private float _rippleProgress;
     private bool _rippleReverse;
     private int _rippleGeneration;
+    private int _activeRippleGen;
+    private int _rippleFrame;
+    private int _rippleTotalFrames = 22;
+    private uint _rippleFrameDelayMs = 14;
     private int _activePatchSize = 260;
     private uint[]? _capturedPatch;
+    private bool _isTrailVisible;
     private uint _trailColorArgb = 0xFF0078D4;
     private float _rippleRadius = 105f;
     private float _rippleThickness = 28f;
@@ -136,58 +142,24 @@ public sealed class GestureTrailOverlay : IDisposable
         }
 
         int patchSize = Math.Clamp((int)Math.Ceiling((_rippleRadius + _rippleThickness + 8f) * 2f), 160, 560);
-        int halfPatch = patchSize / 2;
-        int gen;
+        float totalMs = 310f / _rippleSpeed;
+        int totalFrames = Math.Clamp((int)Math.Round(totalMs / 14f), 8, 50);
+        uint delayMs = (uint)Math.Max(10, (int)Math.Round(totalMs / totalFrames));
+
         lock (_gate)
         {
             _pendingPaths = [];
             _rippleOrigin = screenOrigin;
-            _rippleProgress = 0f;
             _rippleReverse = reverse;
             _activePatchSize = patchSize;
             _capturedPatch = null;
-            gen = ++_rippleGeneration;
+            _rippleFrame = 0;
+            _rippleTotalFrames = totalFrames;
+            _rippleFrameDelayMs = delayMs;
+            _rippleGeneration++;
         }
 
-        // Hide trail first, then capture the real desktop pixels beneath the cursor and animate refraction.
-        NativeMethods.PostMessage(_hwnd, WmClearTrail, 0, 0);
-
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(16).ConfigureAwait(false);
-            if (_disposed) return;
-
-            var patch = CaptureScreenPatch((int)screenOrigin.X - halfPatch, (int)screenOrigin.Y - halfPatch, patchSize);
-            lock (_gate)
-            {
-                if (_rippleGeneration != gen) return;
-                _capturedPatch = patch;
-            }
-
-            float totalMs = 310f / _rippleSpeed;
-            int totalFrames = Math.Clamp((int)Math.Round(totalMs / 14f), 8, 50);
-            int delayMs = Math.Max(10, (int)Math.Round(totalMs / totalFrames));
-
-            for (int frame = 0; frame <= totalFrames; frame++)
-            {
-                if (_disposed) return;
-
-                lock (_gate)
-                {
-                    if (_rippleGeneration != gen) return;
-                    _rippleProgress = (float)frame / totalFrames;
-                }
-
-                NativeMethods.PostMessage(_hwnd, WmRenderRipple, 0, 0);
-                await Task.Delay(delayMs).ConfigureAwait(false);
-            }
-
-            lock (_gate)
-            {
-                if (_rippleGeneration != gen) return;
-            }
-            NativeMethods.PostMessage(_hwnd, WmClearTrail, 0, 0);
-        });
+        NativeMethods.PostMessage(_hwnd, WmStartRipple, 0, 0);
     }
 
     public void Clear()
@@ -269,6 +241,8 @@ public sealed class GestureTrailOverlay : IDisposable
     {
         if (msg == WmUpdateTrail)
         {
+            NativeMethods.KillTimer(hWnd, RippleCaptureTimerId);
+            NativeMethods.KillTimer(hWnd, RippleFrameTimerId);
             GesturePoint[][] paths;
             string? hudText;
             GesturePoint hudPos;
@@ -281,35 +255,126 @@ public sealed class GestureTrailOverlay : IDisposable
 
             if (paths.Length > 0)
             {
-                NativeMethods.ShowWindow(hWnd, NativeMethods.SW_SHOWNOACTIVATE);
+                _isTrailVisible = true;
+                NativeMethods.SetWindowPos(
+                    hWnd,
+                    new nint(-1),
+                    0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | 0x0040 /* SWP_SHOWWINDOW */);
                 RenderTrails(hWnd, paths, hudText, hudPos);
             }
             return 0;
         }
 
-        if (msg == WmRenderRipple)
+        if (msg == WmStartRipple)
         {
-            GesturePoint origin;
-            float t;
+            NativeMethods.KillTimer(hWnd, RippleCaptureTimerId);
+            NativeMethods.KillTimer(hWnd, RippleFrameTimerId);
             lock (_gate)
             {
-                origin = _rippleOrigin;
-                t = _rippleProgress;
+                _activeRippleGen = _rippleGeneration;
             }
 
-            NativeMethods.ShowWindow(hWnd, NativeMethods.SW_SHOWNOACTIVATE);
-            RenderRipple(hWnd, origin, t);
+            if (_isTrailVisible)
+            {
+                _isTrailVisible = false;
+                RenderEmpty(hWnd);
+                NativeMethods.ShowWindow(hWnd, NativeMethods.SW_HIDE);
+                NativeMethods.SetTimer(hWnd, RippleCaptureTimerId, 16, 0);
+            }
+            else
+            {
+                StartRippleAnimation(hWnd);
+            }
             return 0;
+        }
+
+        if (msg == NativeMethods.WM_TIMER)
+        {
+            nuint timerId = (nuint)wParam;
+            if (timerId == RippleCaptureTimerId)
+            {
+                NativeMethods.KillTimer(hWnd, RippleCaptureTimerId);
+                StartRippleAnimation(hWnd);
+                return 0;
+            }
+
+            if (timerId == RippleFrameTimerId)
+            {
+                GesturePoint origin;
+                int frame;
+                int totalFrames;
+                bool done;
+                lock (_gate)
+                {
+                    if (_rippleGeneration != _activeRippleGen)
+                    {
+                        NativeMethods.KillTimer(hWnd, RippleFrameTimerId);
+                        return 0;
+                    }
+                    _rippleFrame++;
+                    frame = _rippleFrame;
+                    totalFrames = _rippleTotalFrames;
+                    origin = _rippleOrigin;
+                    done = frame > totalFrames;
+                }
+
+                if (done)
+                {
+                    NativeMethods.KillTimer(hWnd, RippleFrameTimerId);
+                    RenderEmpty(hWnd);
+                    NativeMethods.ShowWindow(hWnd, NativeMethods.SW_HIDE);
+                }
+                else
+                {
+                    RenderRipple(hWnd, origin, (float)frame / totalFrames);
+                }
+                return 0;
+            }
         }
 
         if (msg == WmClearTrail)
         {
+            NativeMethods.KillTimer(hWnd, RippleCaptureTimerId);
+            NativeMethods.KillTimer(hWnd, RippleFrameTimerId);
+            _isTrailVisible = false;
             RenderEmpty(hWnd);
             NativeMethods.ShowWindow(hWnd, NativeMethods.SW_HIDE);
             return 0;
         }
 
         return NativeMethods.DefWindowProc(hWnd, msg, wParam, lParam);
+    }
+
+    private void StartRippleAnimation(nint hWnd)
+    {
+        GesturePoint origin;
+        int patchSize;
+        uint delayMs;
+        lock (_gate)
+        {
+            if (_rippleGeneration != _activeRippleGen) return;
+            origin = _rippleOrigin;
+            patchSize = _activePatchSize;
+            delayMs = _rippleFrameDelayMs;
+        }
+
+        int halfPatch = patchSize / 2;
+        var patch = CaptureScreenPatch((int)origin.X - halfPatch, (int)origin.Y - halfPatch, patchSize);
+        lock (_gate)
+        {
+            if (_rippleGeneration != _activeRippleGen) return;
+            _capturedPatch = patch;
+            _rippleFrame = 0;
+        }
+
+        NativeMethods.SetWindowPos(
+            hWnd,
+            new nint(-1),
+            0, 0, 0, 0,
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | 0x0040 /* SWP_SHOWWINDOW */);
+        RenderRipple(hWnd, origin, 0f);
+        NativeMethods.SetTimer(hWnd, RippleFrameTimerId, delayMs, 0);
     }
 
     private void RenderTrails(nint hWnd, GesturePoint[][] screenPaths, string? hudText, GesturePoint hudPos)
@@ -537,7 +602,7 @@ public sealed class GestureTrailOverlay : IDisposable
                         byte b = SampleBilinearChannel(src, patchSize, px - nx * dispB, py - ny * dispB, 0);
 
                         // Whisper-soft specular glass sheen along the wave crest
-                        float sheen = MathF.Pow(bell, 2.2f) * 20f * fade;
+                        float sheen = MathF.Pow(bell, 2.2f) * 22f * fade;
                         r = (byte)Math.Min(255, r + (int)sheen);
                         g = (byte)Math.Min(255, g + (int)sheen);
                         b = (byte)Math.Min(255, b + (int)(sheen * 1.1f));

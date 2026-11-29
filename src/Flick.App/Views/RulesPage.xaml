@@ -301,6 +301,19 @@
                                 Orientation="Horizontal"
                                 Spacing="6"
                                 HorizontalAlignment="Right">
+                                <Button
+                                    Visibility="{Binding ConflictWarningVisibility}"
+                                    Padding="9,4"
+                                    Background="#33FFB900"
+                                    BorderBrush="#CCFFB900"
+                                    BorderThickness="1"
+                                    Click="ReviewConflicts_Click"
+                                    ToolTipService.ToolTip="{Binding ConflictTooltip}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE7BA;" FontSize="13" Foreground="#FFC83D" />
+                                        <TextBlock Text="Conflict" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" Foreground="#FFD966" />
+                                    </StackPanel>
+                                </Button>
                                 <Button Tag="{Binding Id}" Padding="9,4" Click="EditRule_Click" ToolTipService.ToolTip="Edit action" loc:Localize.ToolTip="Rules.EditActionTooltip">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <FontIcon Glyph="&#xE70F;" FontSize="12" />

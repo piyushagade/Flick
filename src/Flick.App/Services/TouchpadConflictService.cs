@@ -83,6 +83,51 @@ public static class TouchpadConflictService
         return conflicts;
     }
 
+    /// <summary>
+    /// Returns a human-readable conflict summary if <paramref name="rule"/> is one of the rules
+    /// overlapping with <paramref name="activeConflicts"/>, or null if this rule has no conflict.
+    /// </summary>
+    public static string? GetConflictReasonForRule(GestureRule rule, IReadOnlyList<TouchpadConflict> activeConflicts)
+    {
+        if (activeConflicts.Count == 0 ||
+            !rule.IsEnabled ||
+            rule.TriggerType != TriggerType.Gesture ||
+            (rule.InputSource != GestureInputSource.Touchpad && rule.InputSource != GestureInputSource.Any))
+        {
+            return null;
+        }
+
+        bool isTap = string.Equals(rule.GestureId, "builtin-tap", StringComparison.Ordinal);
+        bool isPinch = string.Equals(rule.GestureId, "builtin-pinch-in", StringComparison.Ordinal) ||
+                       string.Equals(rule.GestureId, "builtin-pinch-out", StringComparison.Ordinal);
+        bool isSwipe = !isTap && !isPinch;
+
+        var matched = new List<string>();
+        foreach (var c in activeConflicts)
+        {
+            bool overlaps = c.ValueName switch
+            {
+                "PanEnabled" => (rule.FingerCount == 2 || rule.FingerCount == 0) && isSwipe,
+                "ZoomEnabled" => (rule.FingerCount == 2 || rule.FingerCount == 0) && isPinch,
+                "TwoFingerTapEnabled" => (rule.FingerCount == 2 || rule.FingerCount == 0) && isTap,
+                "ThreeFingerSlideEnabled" => (rule.FingerCount == 3 || rule.FingerCount == 0) && isSwipe,
+                "ThreeFingerTapEnabled" => (rule.FingerCount == 3 || rule.FingerCount == 0) && isTap,
+                "FourFingerSlideEnabled" => (rule.FingerCount == 4 || rule.FingerCount == 0) && isSwipe,
+                "FourFingerTapEnabled" => (rule.FingerCount == 4 || rule.FingerCount == 0) && isTap,
+                _ => false
+            };
+
+            if (overlaps)
+            {
+                matched.Add($"{c.FriendlyName} ({c.ValueName}={c.DisplayValue})");
+            }
+        }
+
+        return matched.Count > 0
+            ? $"Windows Touchpad Conflict: {string.Join(", ", matched)}"
+            : null;
+    }
+
     private static void CheckValue(
         RegistryKey key,
         string valueName,

@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using Flick.App.Helpers;
 using Flick.App.Localization;
 using Flick.App.Services;
@@ -21,13 +23,30 @@ namespace Flick.App.Views;
 public sealed record TapDotViewModel(Thickness DotMargin, Brush Fill);
 public sealed record PreviewStrokeViewModel(PointCollection Points, PointCollection ArrowPoints, Brush Stroke);
 
-public sealed class RuleRowViewModel
+public sealed class RuleRowViewModel : INotifyPropertyChanged
 {
+    private bool _isEnabled;
+    private Visibility _conflictWarningVisibility;
+    private string _conflictTooltip = string.Empty;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
     public required string Id { get; init; }
     public required string Name { get; init; }
     public required string ScopeBadge { get; init; }
     public required string ActionSummary { get; init; }
-    public required bool IsEnabled { get; init; }
+    public required bool IsEnabled
+    {
+        get => _isEnabled;
+        set
+        {
+            if (_isEnabled != value)
+            {
+                _isEnabled = value;
+                OnPropertyChanged();
+            }
+        }
+    }
     public required bool IsEngineActive { get; init; }
     public required double RowOpacity { get; init; }
     public required IReadOnlyList<PreviewStrokeViewModel> PreviewStrokes { get; init; }
@@ -37,10 +56,37 @@ public sealed class RuleRowViewModel
     public required Visibility ChordIconVisibility { get; init; }
     public required Visibility KnockIconVisibility { get; init; }
     public required Visibility EventIconVisibility { get; init; }
+    public required Visibility ConflictWarningVisibility
+    {
+        get => _conflictWarningVisibility;
+        set
+        {
+            if (_conflictWarningVisibility != value)
+            {
+                _conflictWarningVisibility = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+    public required string ConflictTooltip
+    {
+        get => _conflictTooltip;
+        set
+        {
+            if (_conflictTooltip != value)
+            {
+                _conflictTooltip = value;
+                OnPropertyChanged();
+            }
+        }
+    }
     public required string GroupByFingersKey { get; init; }
     public required string GroupByTriggerKey { get; init; }
     public required string GroupByActionKey { get; init; }
     public required int GroupSortOrder { get; init; }
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
 public sealed class RuleGroup : List<RuleRowViewModel>
@@ -58,6 +104,7 @@ public sealed partial class RulesPage : Page
 {
     private bool _suppressToggles;
     private AppScope? _activeAppScope;
+    private List<RuleRowViewModel> _currentRows = [];
     private bool IsTextExpansionTab => ModeSelectorBar?.SelectedItem == TextExpansionTabItem;
 
     public RulesPage()
@@ -160,6 +207,7 @@ public sealed partial class RulesPage : Page
         RulesListView.Visibility = Visibility.Visible;
         SnippetsListView.Visibility = Visibility.Collapsed;
         var profile = App.Engine.Profile;
+        var activeConflicts = TouchpadConflictService.DetectConflicts(profile);
         var gestureMap = profile.Gestures.ToDictionary(g => g.Id, g => g);
 
         string query = SearchBox.Text?.Trim() ?? string.Empty;
@@ -216,6 +264,7 @@ public sealed partial class RulesPage : Page
             string scopeLabel = rule.IsGlobal ? "Global" : rule.ApplicationFilter;
 
             bool isTap = !isChord && !isKnock && !isEvent && string.Equals(rule.GestureId, "builtin-tap", StringComparison.Ordinal);
+            string modBadge = FormatModifierBadge(rule.RequiredModifiers);
             string repBadge = !isChord && !isKnock && !isEvent && rule.RequiredRepetitions > 1 ? $" • {rule.RequiredRepetitions}×" : "";
             string seqBadge = !isChord && !isKnock && !isEvent && rule.FollowUpGestures is { Count: > 0 } ? $" • {1 + rule.FollowUpGestures.Count}-Step" : "";
 
@@ -264,11 +313,13 @@ public sealed partial class RulesPage : Page
                             _ => "Any Input Gestures"
                         };
 
+            string? conflictTooltip = TouchpadConflictService.GetConflictReasonForRule(rule, activeConflicts);
+
             items.Add(new RuleRowViewModel
             {
                 Id = rule.Id,
                 Name = rule.Name,
-                ScopeBadge = $"{scopeLabel} • {sourceLabel}{repBadge}{seqBadge}{engineOffBadge}",
+                ScopeBadge = $"{scopeLabel} • {sourceLabel}{modBadge}{repBadge}{seqBadge}{engineOffBadge}",
                 ActionSummary = $"{gestureName}  →  {rule.ActionType}: {rule.ActionPayload}",
                 IsEnabled = rule.IsEnabled,
                 IsEngineActive = triggerEngineEnabled,
@@ -280,6 +331,8 @@ public sealed partial class RulesPage : Page
                 ChordIconVisibility = isChord ? Visibility.Visible : Visibility.Collapsed,
                 KnockIconVisibility = isKnock ? Visibility.Visible : Visibility.Collapsed,
                 EventIconVisibility = isEvent ? Visibility.Visible : Visibility.Collapsed,
+                ConflictWarningVisibility = conflictTooltip is not null ? Visibility.Visible : Visibility.Collapsed,
+                ConflictTooltip = conflictTooltip ?? string.Empty,
                 GroupByFingersKey = fingersGroup,
                 GroupByTriggerKey = triggerGroup,
                 GroupByActionKey = rule.ActionType.ToString(),
@@ -288,7 +341,10 @@ public sealed partial class RulesPage : Page
         }
 
         string groupMode = (GroupByCombo.SelectedItem as ComboBoxItem)?.Tag as string ?? "trigger";
+        var scrollViewer = FindDescendant<ScrollViewer>(RulesListView);
+        double savedVerticalOffset = scrollViewer?.VerticalOffset ?? 0;
 
+        _currentRows = items;
         _suppressToggles = true;
         if (groupMode == "none")
         {
@@ -315,6 +371,14 @@ public sealed partial class RulesPage : Page
         }
         _suppressToggles = false;
 
+        if (savedVerticalOffset > 0 && scrollViewer is not null)
+        {
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                scrollViewer.ChangeView(null, savedVerticalOffset, null, disableAnimation: true);
+            });
+        }
+
         bool isEmpty = items.Count == 0;
         EmptyStatePanel.Visibility = isEmpty ? Visibility.Visible : Visibility.Collapsed;
         RulesListView.Visibility = isEmpty ? Visibility.Collapsed : Visibility.Visible;
@@ -328,12 +392,25 @@ public sealed partial class RulesPage : Page
                 : "Click + New to record a mouse or multi-finger touchpad gesture and assign an action.";
         }
 
-        UpdateConflictBanner(profile);
+        UpdateConflictBanner(activeConflicts);
     }
 
-    private void UpdateConflictBanner(FlickProfile profile)
+    private static string FormatModifierBadge(ModifierKeyFilter modifiers)
     {
-        var conflicts = TouchpadConflictService.DetectConflicts(profile);
+        if (modifiers == ModifierKeyFilter.None)
+        {
+            return string.Empty;
+        }
+
+        var parts = new List<string>(3);
+        if ((modifiers & ModifierKeyFilter.Ctrl) != 0) parts.Add("Ctrl");
+        if ((modifiers & ModifierKeyFilter.Alt) != 0) parts.Add("Alt");
+        if ((modifiers & ModifierKeyFilter.Shift) != 0) parts.Add("Shift");
+        return parts.Count > 0 ? $" • {string.Join("+", parts)}" : string.Empty;
+    }
+
+    private void UpdateConflictBanner(IReadOnlyList<TouchpadConflict> conflicts)
+    {
         if (conflicts.Count > 0)
         {
             string names = string.Join(", ", conflicts.Select(c => c.FriendlyName));
@@ -380,8 +457,35 @@ public sealed partial class RulesPage : Page
         {
             rule.IsEnabled = ts.IsOn;
             App.Engine.SaveProfile();
-            UpdateConflictBanner(App.Engine.Profile);
+
+            var activeConflicts = TouchpadConflictService.DetectConflicts(App.Engine.Profile);
+            var ruleById = App.Engine.Profile.Rules.ToDictionary(r => r.Id, StringComparer.Ordinal);
+            foreach (var row in _currentRows)
+            {
+                if (ruleById.TryGetValue(row.Id, out var r))
+                {
+                    row.IsEnabled = r.IsEnabled;
+                    string? tip = TouchpadConflictService.GetConflictReasonForRule(r, activeConflicts);
+                    row.ConflictWarningVisibility = tip is not null ? Visibility.Visible : Visibility.Collapsed;
+                    row.ConflictTooltip = tip ?? string.Empty;
+                }
+            }
+            UpdateConflictBanner(activeConflicts);
         }
+    }
+
+    private static T? FindDescendant<T>(DependencyObject? root) where T : DependencyObject
+    {
+        if (root is null) return null;
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T match) return match;
+            var nested = FindDescendant<T>(child);
+            if (nested is not null) return nested;
+        }
+        return null;
     }
 
     private async void AddRule_Click(object sender, RoutedEventArgs e)
@@ -521,7 +625,12 @@ public sealed partial class RulesPage : Page
             {
                 GestureId = f.GestureId,
                 InputSource = f.InputSource,
-                FingerCount = f.FingerCount
+                FingerCount = f.FingerCount,
+                RequiredRepetitions = f.RequiredRepetitions,
+                IgnoreStartPoint = f.IgnoreStartPoint,
+                IgnoreAspectRatio = f.IgnoreAspectRatio,
+                MatchFingerFormation = f.MatchFingerFormation,
+                FingerSpacing = f.FingerSpacing
             }).ToList(),
             ActionType = src.ActionType,
             ActionPayload = src.ActionPayload,
@@ -534,6 +643,10 @@ public sealed partial class RulesPage : Page
             InputSource = src.InputSource,
             FingerCount = src.FingerCount,
             PreviewTapPoints = src.PreviewTapPoints is not null ? [.. src.PreviewTapPoints] : null,
+            IgnoreStartPoint = src.IgnoreStartPoint,
+            IgnoreAspectRatio = src.IgnoreAspectRatio,
+            MatchFingerFormation = src.MatchFingerFormation,
+            FingerSpacing = src.FingerSpacing,
             IsEnabled = src.IsEnabled
         };
 
@@ -846,18 +959,44 @@ public sealed partial class RulesPage : Page
         var recordedTapPoints = new List<GesturePoint>();
         var activeMousePoints = new List<GesturePoint>();
         var followUpSteps = rule.FollowUpGestures is { Count: > 0 }
-            ? rule.FollowUpGestures.Select(f => new GestureSequenceStep { GestureId = f.GestureId, InputSource = f.InputSource, FingerCount = f.FingerCount }).ToList()
+            ? rule.FollowUpGestures.Select(f => new GestureSequenceStep
+            {
+                GestureId = f.GestureId,
+                InputSource = f.InputSource,
+                FingerCount = f.FingerCount,
+                RequiredRepetitions = f.RequiredRepetitions,
+                IgnoreStartPoint = f.IgnoreStartPoint,
+                IgnoreAspectRatio = f.IgnoreAspectRatio,
+                MatchFingerFormation = f.MatchFingerFormation,
+                FingerSpacing = f.FingerSpacing
+            }).ToList()
             : new List<GestureSequenceStep>();
         var pendingCustomFollowUpGestures = new List<GestureDefinition>();
         bool isDrawing = false;
         bool isPadArmed = false;
-        bool isRecordingFollowUp = false;
+        bool isGestureModalOpen = false;
+        int editingStepIndex = -1; // -1 = new step, 0 = primary, >=1 = followUpSteps[idx - 1]
         string? recordedBuiltInId = null;
         DateTimeOffset lastTouchpadEvent = DateTimeOffset.MinValue;
 
         // Auto-detected input source & finger count (updated automatically when drawing).
         GestureInputSource detectedSource = rule.InputSource;
         int detectedFingers = rule.FingerCount;
+        int primaryRepetitions = Math.Clamp(rule.RequiredRepetitions, 1, 5);
+        bool primaryIgnoreStart = rule.IgnoreStartPoint;
+        bool primaryIgnoreAspect = rule.IgnoreAspectRatio;
+        bool primaryMatchFormation = rule.MatchFingerFormation;
+        FingerSpacingMode primaryFingerSpacing = rule.FingerSpacing;
+
+        // Staging state for the Record / Edit Gesture modal
+        var modalPoints = new List<GesturePoint>();
+        var modalFingerStrokes = new List<List<GesturePoint>>();
+        var modalTapPoints = new List<GesturePoint>();
+        string? modalBuiltInId = null;
+        GestureInputSource modalSource = GestureInputSource.Any;
+        int modalFingers = 0;
+        double modalMeasuredSpread = 0;
+        bool modalHasNewDrawing = false;
 
         var nameBox = new TextBox
         {
@@ -869,7 +1008,7 @@ public sealed partial class RulesPage : Page
         var existingGesture = App.Engine.Profile.Gestures.FirstOrDefault(g => g.Id == rule.GestureId);
 
         const double padWidth = 380;
-        const double padHeight = 145;
+        const double padHeight = 215;
 
         var drawCanvas = new Canvas
         {
@@ -899,6 +1038,9 @@ public sealed partial class RulesPage : Page
             foreach (var ap in arrowPts) arrowPoly.Points.Add(ap);
             drawCanvas.Children.Add(arrowPoly);
         }
+
+        static bool IsNormalizedStrokeList(IReadOnlyList<List<GesturePoint>> strokes) =>
+            strokes.All(s => s.All(p => p.X >= -0.05 && p.X <= 1.05 && p.Y >= -0.05 && p.Y <= 1.05));
 
         void RenderMultiFingerPaths(IReadOnlyList<IReadOnlyList<GesturePoint>> normalizedPaths)
         {
@@ -970,15 +1112,18 @@ public sealed partial class RulesPage : Page
             Child = detectedBadgeText
         };
 
+        Action? updateModalOptionVisibility = null;
+
         void UpdateDetectedBadge()
         {
-            detectedBadgeText.Text = detectedSource switch
+            detectedBadgeText.Text = modalSource switch
             {
-                GestureInputSource.Touchpad when detectedFingers > 0 => $"Touchpad • {detectedFingers} Fingers (Auto)",
+                GestureInputSource.Touchpad when modalFingers > 0 => $"Touchpad • {modalFingers} Fingers (Auto)",
                 GestureInputSource.Touchpad => "Touchpad (Auto)",
                 GestureInputSource.Mouse => "Mouse Stroke",
                 _ => "Any Input"
             };
+            updateModalOptionVisibility?.Invoke();
         }
 
         UpdateDetectedBadge();
@@ -991,33 +1136,30 @@ public sealed partial class RulesPage : Page
             TextWrapping = TextWrapping.Wrap
         };
 
-        void ShowPresetPreview(GestureDefinition? g)
+        void ShowPresetPreview(GestureDefinition? g, int fingerCountHint = 0)
         {
-            drawnPoints.Clear();
-            drawnFingerStrokes.Clear();
-            recordedBuiltInId = null;
             drawCanvas.Children.Clear();
 
             if (g is null) return;
 
             if (string.Equals(g.Id, "builtin-tap", StringComparison.Ordinal))
             {
-                if (rule.PreviewTapPoints is { Count: > 0 } tapPts)
+                if (modalTapPoints.Count > 0)
                 {
-                    var paths = tapPts.Select(p => (IReadOnlyList<GesturePoint>)[p]).ToArray();
-                    RenderTapDots(paths, tapPts.Count);
+                    var paths = modalTapPoints.Select(p => (IReadOnlyList<GesturePoint>)[p]).ToArray();
+                    RenderTapDots(paths, modalTapPoints.Count);
                 }
                 else
                 {
-                    RenderTapDots([], rule.FingerCount > 0 ? rule.FingerCount : 3);
+                    RenderTapDots([], fingerCountHint > 0 ? fingerCountHint : 3);
                 }
                 return;
             }
 
             IReadOnlyList<List<GesturePoint>>? presetStrokes = g.Id switch
             {
-                "builtin-pinch-in" => GesturePreviewHelper.BuildPinchStrokes(pinchIn: true, detectedFingers),
-                "builtin-pinch-out" => GesturePreviewHelper.BuildPinchStrokes(pinchIn: false, detectedFingers),
+                "builtin-pinch-in" => GesturePreviewHelper.BuildPinchStrokes(pinchIn: true, fingerCountHint),
+                "builtin-pinch-out" => GesturePreviewHelper.BuildPinchStrokes(pinchIn: false, fingerCountHint),
                 _ => g.FingerStrokes
             };
 
@@ -1040,6 +1182,12 @@ public sealed partial class RulesPage : Page
                         drawCanvas.Children.Add(poly);
                         AddArrowheadToCanvas(ptsList, f);
                     }
+                    return;
+                }
+
+                if (IsNormalizedStrokeList(presetStrokes))
+                {
+                    RenderMultiFingerPaths(presetStrokes);
                     return;
                 }
 
@@ -1073,11 +1221,6 @@ public sealed partial class RulesPage : Page
             AddArrowheadToCanvas(singlePts, 0);
         }
 
-        if (!isNew)
-        {
-            ShowPresetPreview(existingGesture);
-        }
-
         void RenderTapDots(IReadOnlyList<IReadOnlyList<GesturePoint>> fingerPaths, int fingerCount)
         {
             drawCanvas.Children.Clear();
@@ -1106,27 +1249,33 @@ public sealed partial class RulesPage : Page
         void RestoreCurrentPrimaryOnCanvas()
         {
             drawCanvas.Children.Clear();
-            if (!string.IsNullOrEmpty(recordedBuiltInId))
+            if (!string.IsNullOrEmpty(modalBuiltInId))
             {
-                if (recordedBuiltInId == "builtin-tap")
+                if (modalBuiltInId == "builtin-tap")
                 {
-                    var paths = recordedTapPoints.Select(p => (IReadOnlyList<GesturePoint>)[p]).ToArray();
-                    RenderTapDots(paths, detectedFingers > 0 ? detectedFingers : 3);
+                    var paths = modalTapPoints.Select(p => (IReadOnlyList<GesturePoint>)[p]).ToArray();
+                    RenderTapDots(paths, modalFingers > 0 ? modalFingers : 3);
                 }
                 else
                 {
-                    var builtIn = App.Engine.Profile.Gestures.FirstOrDefault(g => g.Id == recordedBuiltInId);
-                    if (builtIn is not null) ShowPresetPreview(builtIn);
+                    var builtIn = App.Engine.Profile.Gestures.FirstOrDefault(g => g.Id == modalBuiltInId);
+                    if (builtIn is not null) ShowPresetPreview(builtIn, modalFingers);
                 }
                 return;
             }
 
-            if (drawnFingerStrokes.Count > 1)
+            if (modalFingerStrokes.Count > 1)
             {
-                for (int f = 0; f < drawnFingerStrokes.Count; f++)
+                if (IsNormalizedStrokeList(modalFingerStrokes))
+                {
+                    RenderMultiFingerPaths(modalFingerStrokes);
+                    return;
+                }
+
+                for (int f = 0; f < modalFingerStrokes.Count; f++)
                 {
                     var poly = CreateFingerPolyline(f);
-                    var smoothed = StrokeSmoother.Smooth(drawnFingerStrokes[f], denoisePasses: 2, chaikinIterations: 2);
+                    var smoothed = StrokeSmoother.Smooth(modalFingerStrokes[f], denoisePasses: 2, chaikinIterations: 2);
                     var ptsList = new List<Point>(smoothed.Length);
                     foreach (var p in smoothed)
                     {
@@ -1140,10 +1289,16 @@ public sealed partial class RulesPage : Page
                 return;
             }
 
-            if (drawnPoints.Count >= 2)
+            if (modalPoints.Count >= 2)
             {
+                if (modalPoints.All(p => p.X >= -0.05 && p.X <= 1.05 && p.Y >= -0.05 && p.Y <= 1.05))
+                {
+                    RenderMultiFingerPaths([modalPoints]);
+                    return;
+                }
+
                 mousePolyline = CreateFingerPolyline(0);
-                var smoothedMouse = StrokeSmoother.Smooth(drawnPoints, denoisePasses: 3, chaikinIterations: 2);
+                var smoothedMouse = StrokeSmoother.Smooth(modalPoints, denoisePasses: 3, chaikinIterations: 2);
                 var ptsList = new List<Point>(smoothedMouse.Length);
                 foreach (var sp in smoothedMouse)
                 {
@@ -1156,9 +1311,16 @@ public sealed partial class RulesPage : Page
                 return;
             }
 
-            if (!isNew && existingGesture is not null)
+            if (editingStepIndex == 0 && !isNew && existingGesture is not null)
             {
-                ShowPresetPreview(existingGesture);
+                ShowPresetPreview(existingGesture, modalFingers);
+            }
+            else if (editingStepIndex > 0 && editingStepIndex - 1 < followUpSteps.Count)
+            {
+                var step = followUpSteps[editingStepIndex - 1];
+                var stepDef = App.Engine.Profile.Gestures.FirstOrDefault(g => g.Id == step.GestureId)
+                              ?? pendingCustomFollowUpGestures.FirstOrDefault(g => g.Id == step.GestureId);
+                if (stepDef is not null) ShowPresetPreview(stepDef, step.FingerCount);
             }
         }
 
@@ -1219,46 +1381,24 @@ public sealed partial class RulesPage : Page
             {
                 activeMousePoints.Clear();
                 RestoreCurrentPrimaryOnCanvas();
-                drawStatusText.Text = isRecordingFollowUp
-                    ? "Pad active for Follow-Up — swipe touchpad (2–5F) or drag with mouse."
-                    : "Pad active — swipe touchpad (2–5F) or drag with mouse.";
+                drawStatusText.Text = "Pad active — swipe touchpad (2–5F) or drag with mouse.";
                 return;
             }
 
-            if (isRecordingFollowUp)
-            {
-                var custom = new GestureDefinition
-                {
-                    Name = $"Follow-Up #{followUpSteps.Count + 2}",
-                    IsBuiltIn = false,
-                    Points = [.. GestureRecognizer.Resample(activeMousePoints, 32)]
-                };
-                pendingCustomFollowUpGestures.Add(custom);
-                followUpSteps.Add(new GestureSequenceStep
-                {
-                    GestureId = custom.Id,
-                    InputSource = GestureInputSource.Mouse,
-                    FingerCount = 0
-                });
-                activeMousePoints.Clear();
-                setPadArmed?.Invoke(false, false);
-                RestoreCurrentPrimaryOnCanvas();
-                refreshSequenceList?.Invoke();
-                drawStatusText.Text = $"Added follow-up mouse gesture (#{followUpSteps.Count + 1}).";
-                return;
-            }
-
-            drawnPoints.Clear();
-            drawnPoints.AddRange(activeMousePoints);
+            modalPoints.Clear();
+            modalPoints.AddRange(activeMousePoints);
             activeMousePoints.Clear();
-            drawnFingerStrokes.Clear();
-            recordedBuiltInId = null;
+            modalFingerStrokes.Clear();
+            modalTapPoints.Clear();
+            modalBuiltInId = null;
+            modalMeasuredSpread = 0;
+            modalHasNewDrawing = true;
 
-            detectedSource = GestureInputSource.Mouse;
-            detectedFingers = 0;
+            modalSource = GestureInputSource.Mouse;
+            modalFingers = 0;
             UpdateDetectedBadge();
 
-            var smoothedMouse = StrokeSmoother.Smooth(drawnPoints, denoisePasses: 3, chaikinIterations: 2);
+            var smoothedMouse = StrokeSmoother.Smooth(modalPoints, denoisePasses: 3, chaikinIterations: 2);
             mousePolyline.Points.Clear();
             var mousePtsList = new List<Point>(smoothedMouse.Length);
             foreach (var sp in smoothedMouse)
@@ -1269,26 +1409,26 @@ public sealed partial class RulesPage : Page
             }
             AddArrowheadToCanvas(mousePtsList, 0);
 
-            var match = App.Engine.TestRecognize(drawnPoints);
+            var match = App.Engine.TestRecognize(modalPoints);
             drawStatusText.Text = match.Gesture is not null
                 ? $"Mouse stroke recorded (matches {match.Gesture.Name} at {match.Score:P0})."
-                : $"Custom mouse stroke recorded ({drawnPoints.Count} points).";
+                : $"Custom mouse stroke recorded ({modalPoints.Count} points).";
             setPadArmed?.Invoke(false, false);
-            refreshSequenceList?.Invoke();
         };
 
         var clearPadBtn = new Button { Content = "Clear Pad" };
         clearPadBtn.Click += (_, _) =>
         {
-            drawnPoints.Clear();
-            drawnFingerStrokes.Clear();
-            recordedTapPoints.Clear();
+            modalPoints.Clear();
+            modalFingerStrokes.Clear();
+            modalTapPoints.Clear();
             activeMousePoints.Clear();
-            recordedBuiltInId = null;
+            modalBuiltInId = null;
+            modalMeasuredSpread = 0;
+            modalHasNewDrawing = false;
             drawCanvas.Children.Clear();
-            setPadArmed?.Invoke(false, false);
-            refreshSequenceList?.Invoke();
-            drawStatusText.Text = "Pad cleared. Click the pad above to record a gesture.";
+            setPadArmed?.Invoke(true, false);
+            drawStatusText.Text = "Pad cleared. Swipe touchpad (2–5F) or drag with mouse.";
         };
 
         var appBox = new TextBox
@@ -1501,46 +1641,46 @@ public sealed partial class RulesPage : Page
             Value = Math.Clamp(rule.RequiredRepetitions, 1, 5),
             Minimum = 1,
             Maximum = 5,
-            Width = 120,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline
         };
 
-        var addFollowUpBtn = new Button { Content = "+ Follow-Up Gesture" };
+        var addFollowUpBtn = new Button { Content = "+ Add Gesture" };
+        Action<int>? openGestureModal = null;
 
-        setPadArmed = (armed, followUp) =>
+        setPadArmed = (armed, _) =>
         {
             isPadArmed = armed;
-            isRecordingFollowUp = armed && followUp;
             drawPadBorder.BorderBrush = armed
                 ? (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"]
                 : (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"];
             drawPadBorder.BorderThickness = new Thickness(armed ? 2 : 1);
             padHintText.Text = armed
-                ? (followUp
-                    ? "● Recording Follow-Up — swipe touchpad or drag here"
-                    : "● Recording Primary — swipe touchpad or drag here")
+                ? "● Recording — swipe touchpad (2–5F) or drag here"
                 : "Click pad to record";
             padHintText.Foreground = armed
                 ? (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"]
                 : (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
-            addFollowUpBtn.Content = (armed && followUp) ? "Cancel Follow-Up" : "+ Follow-Up Gesture";
         };
 
-        addFollowUpBtn.Click += (_, _) =>
+        bool HasPrimaryGesture() =>
+            !string.IsNullOrEmpty(recordedBuiltInId) ||
+            drawnPoints.Count >= 2 ||
+            drawnFingerStrokes.Count > 1 ||
+            (!isNew && existingGesture is not null);
+
+        addFollowUpBtn.Click += (_, _) => openGestureModal?.Invoke(-1);
+
+        static string FormatShapeOptionsSummary(int repetitions, bool ignoreStart, bool ignoreAspect, bool matchFormation, FingerSpacingMode spacing)
         {
-            if (isPadArmed && isRecordingFollowUp)
-            {
-                setPadArmed(false, false);
-                RestoreCurrentPrimaryOnCanvas();
-                drawStatusText.Text = "Follow-up recording cancelled.";
-            }
-            else
-            {
-                setPadArmed(true, true);
-                drawCanvas.Children.Clear();
-                drawStatusText.Text = "Pad active for Follow-Up — swipe touchpad (2–5F) or drag on the pad above.";
-            }
-        };
+            var tags = new List<string>(5);
+            if (repetitions > 1) tags.Add($"{repetitions}×");
+            if (ignoreStart) tags.Add("Closed Loop");
+            if (ignoreAspect) tags.Add("Any Aspect");
+            if (matchFormation) tags.Add("Formation");
+            if (spacing != FingerSpacingMode.Any) tags.Add($"{spacing} Spacing");
+            return tags.Count > 0 ? " • " + string.Join(" • ", tags) : string.Empty;
+        }
 
         Border CreateMiniGesturePreview(GestureDefinition? g, string? builtInId, int fingerCount)
         {
@@ -1603,6 +1743,15 @@ public sealed partial class RulesPage : Page
             };
         }
 
+        var sequenceEmptyHint = new TextBlock
+        {
+            Text = "No gesture recorded yet. Click + Add Gesture below to record a mouse or touchpad gesture.",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 4, 0, 4)
+        };
+
         var sequenceListPanel = new StackPanel { Spacing = 6 };
         refreshSequenceList = () =>
         {
@@ -1636,11 +1785,16 @@ public sealed partial class RulesPage : Page
                 primaryTitle = existingGesture.Name;
             }
 
-            if (primaryPreviewDef is not null || !string.IsNullOrEmpty(primaryBuiltIn))
+            bool hasPrimary = primaryPreviewDef is not null || !string.IsNullOrEmpty(primaryBuiltIn);
+            sequenceEmptyHint.Visibility = hasPrimary ? Visibility.Collapsed : Visibility.Visible;
+            addFollowUpBtn.Content = hasPrimary ? "+ Add Follow-Up Gesture" : "+ Add Gesture";
+
+            if (hasPrimary)
             {
                 string srcDesc = detectedSource == GestureInputSource.Touchpad && detectedFingers > 0
                     ? $"{detectedFingers}F Touchpad"
                     : detectedSource == GestureInputSource.Mouse ? "Mouse Stroke" : detectedSource.ToString();
+                srcDesc += FormatShapeOptionsSummary(primaryRepetitions, primaryIgnoreStart, primaryIgnoreAspect, primaryMatchFormation, primaryFingerSpacing);
 
                 var row = new Grid
                 {
@@ -1666,30 +1820,26 @@ public sealed partial class RulesPage : Page
                 {
                     Text = srcDesc,
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 });
 
-                var rerecordBtn = new Button
+                var editPrimaryBtn = new Button
                 {
-                    Content = new FontIcon { Glyph = "\uE72C", FontSize = 11 },
+                    Content = new FontIcon { Glyph = "\uE70F", FontSize = 11 },
                     Padding = new Thickness(6, 4, 6, 4),
                     Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     BorderThickness = new Thickness(0)
                 };
-                ToolTipService.SetToolTip(rerecordBtn, "Re-record primary gesture");
-                rerecordBtn.Click += (_, _) =>
-                {
-                    setPadArmed?.Invoke(true, false);
-                    RestoreCurrentPrimaryOnCanvas();
-                    drawStatusText.Text = "Pad active — swipe touchpad (2–5F) or drag with mouse.";
-                };
+                ToolTipService.SetToolTip(editPrimaryBtn, "Edit or re-record primary gesture");
+                editPrimaryBtn.Click += (_, _) => openGestureModal?.Invoke(0);
 
                 Grid.SetColumn(preview, 0);
                 Grid.SetColumn(infoStack, 1);
-                Grid.SetColumn(rerecordBtn, 2);
+                Grid.SetColumn(editPrimaryBtn, 2);
                 row.Children.Add(preview);
                 row.Children.Add(infoStack);
-                row.Children.Add(rerecordBtn);
+                row.Children.Add(editPrimaryBtn);
                 sequenceListPanel.Children.Add(row);
             }
 
@@ -1704,6 +1854,7 @@ public sealed partial class RulesPage : Page
                 string srcDesc = step.InputSource == GestureInputSource.Touchpad && step.FingerCount > 0
                     ? $"{step.FingerCount}F Touchpad"
                     : step.InputSource == GestureInputSource.Mouse ? "Mouse Stroke" : step.InputSource.ToString();
+                srcDesc += FormatShapeOptionsSummary(step.RequiredRepetitions, step.IgnoreStartPoint, step.IgnoreAspectRatio, step.MatchFingerFormation, step.FingerSpacing);
 
                 var row = new Grid
                 {
@@ -1729,8 +1880,19 @@ public sealed partial class RulesPage : Page
                 {
                     Text = srcDesc,
                     Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
-                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"],
+                    TextTrimming = TextTrimming.CharacterEllipsis
                 });
+
+                var editStepBtn = new Button
+                {
+                    Content = new FontIcon { Glyph = "\uE70F", FontSize = 11 },
+                    Padding = new Thickness(6, 4, 6, 4),
+                    Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+                    BorderThickness = new Thickness(0)
+                };
+                ToolTipService.SetToolTip(editStepBtn, "Edit or re-record follow-up gesture");
+                editStepBtn.Click += (_, _) => openGestureModal?.Invoke(idx + 1);
 
                 var rmBtn = new Button
                 {
@@ -1739,18 +1901,23 @@ public sealed partial class RulesPage : Page
                     Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
                     BorderThickness = new Thickness(0)
                 };
+                ToolTipService.SetToolTip(rmBtn, "Remove follow-up gesture");
                 rmBtn.Click += (_, _) =>
                 {
                     followUpSteps.RemoveAt(idx);
                     refreshSequenceList?.Invoke();
                 };
 
+                var actionsStack = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
+                actionsStack.Children.Add(editStepBtn);
+                actionsStack.Children.Add(rmBtn);
+
                 Grid.SetColumn(preview, 0);
                 Grid.SetColumn(infoStack, 1);
-                Grid.SetColumn(rmBtn, 2);
+                Grid.SetColumn(actionsStack, 2);
                 row.Children.Add(preview);
                 row.Children.Add(infoStack);
-                row.Children.Add(rmBtn);
+                row.Children.Add(actionsStack);
                 sequenceListPanel.Children.Add(row);
             }
         };
@@ -1941,14 +2108,7 @@ public sealed partial class RulesPage : Page
         };
 
         addFollowUpBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
-        addFollowUpBtn.VerticalAlignment = VerticalAlignment.Bottom;
-        var triggerOptionsRow = new Grid { ColumnSpacing = 12 };
-        triggerOptionsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        triggerOptionsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        Grid.SetColumn(addFollowUpBtn, 0);
-        Grid.SetColumn(repeatBox, 1);
-        triggerOptionsRow.Children.Add(addFollowUpBtn);
-        triggerOptionsRow.Children.Add(repeatBox);
+        var triggerOptionsRow = addFollowUpBtn;
 
         // Step 1: Trigger Type Selector + Gesture Pad + Keyboard Chord Recorder
         var workingChord = rule.KeyboardChord is not null
@@ -1993,16 +2153,7 @@ public sealed partial class RulesPage : Page
         };
 
         var gestureTriggerPanel = new StackPanel { Spacing = 8 };
-        gestureTriggerPanel.Children.Add(drawPadBorder);
-        gestureTriggerPanel.Children.Add(new Grid
-        {
-            Children =
-            {
-                detectedBadge,
-                new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Children = { clearPadBtn } }
-            }
-        });
-        gestureTriggerPanel.Children.Add(drawStatusText);
+        gestureTriggerPanel.Children.Add(sequenceEmptyHint);
         gestureTriggerPanel.Children.Add(sequenceListPanel);
         gestureTriggerPanel.Children.Add(triggerOptionsRow);
 
@@ -2693,6 +2844,182 @@ public sealed partial class RulesPage : Page
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
 
+        var ignoreStartCheck = new CheckBox
+        {
+            Content = "Closed loop (any start & direction)",
+            IsChecked = rule.IgnoreStartPoint
+        };
+        ToolTipService.SetToolTip(ignoreStartCheck, "Best for circles and ovals: matches regardless of where on the loop you start or clockwise/counter-clockwise direction.");
+
+        var ignoreAspectCheck = new CheckBox
+        {
+            Content = "Ignore aspect ratio (circle ≈ oval)",
+            IsChecked = rule.IgnoreAspectRatio
+        };
+        ToolTipService.SetToolTip(ignoreAspectCheck, "Stretches width and height independently so round circles and wide/tall ovals match each other.");
+
+        var matchFormationCheck = new CheckBox
+        {
+            Content = "Match finger spacing & relative positions",
+            IsChecked = rule.MatchFingerFormation
+        };
+        ToolTipService.SetToolTip(matchFormationCheck, "Requires your fingers to keep the same relative spacing and vertical offsets as recorded.");
+
+        var fingerSpacingCombo = new ComboBox
+        {
+            Header = "Finger Spacing (optional)",
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+        var spacingAny = new ComboBoxItem { Content = "Any spacing (default)", Tag = FingerSpacingMode.Any };
+        var spacingSmall = new ComboBoxItem { Content = "Small (fingers close together)", Tag = FingerSpacingMode.Small };
+        var spacingMedium = new ComboBoxItem { Content = "Medium (relaxed spacing)", Tag = FingerSpacingMode.Medium };
+        var spacingLarge = new ComboBoxItem { Content = "Large (fingers spread wide)", Tag = FingerSpacingMode.Large };
+        fingerSpacingCombo.Items.Add(spacingAny);
+        fingerSpacingCombo.Items.Add(spacingSmall);
+        fingerSpacingCombo.Items.Add(spacingMedium);
+        fingerSpacingCombo.Items.Add(spacingLarge);
+        fingerSpacingCombo.SelectedItem = spacingAny;
+
+        var detectedSpacingText = new TextBlock
+        {
+            Text = "Detected spacing: — (multi-finger touchpad only)",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+        };
+
+        var spacingPanel = new StackPanel
+        {
+            Spacing = 4,
+            Margin = new Thickness(0, 6, 0, 0),
+            Children = { fingerSpacingCombo, detectedSpacingText }
+        };
+
+        var shapeOptionsPanel = new StackPanel
+        {
+            Spacing = 2,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "Shape Matching Options",
+                    Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+                    Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"]
+                },
+                ignoreStartCheck,
+                ignoreAspectCheck,
+                matchFormationCheck,
+                spacingPanel
+            }
+        };
+
+        updateModalOptionVisibility = () =>
+        {
+            bool isMultiTouchpad = modalSource == GestureInputSource.Touchpad && modalFingers >= 2;
+            matchFormationCheck.IsEnabled = isMultiTouchpad;
+            fingerSpacingCombo.IsEnabled = isMultiTouchpad;
+            if (isMultiTouchpad && modalMeasuredSpread > 0)
+            {
+                var bucket = TouchpadGestureTracker.ClassifyFingerSpacing(modalMeasuredSpread);
+                detectedSpacingText.Text = $"Detected spacing: {bucket} ({modalMeasuredSpread:F2})";
+                detectedSpacingText.Foreground = (Brush)Application.Current.Resources["AccentTextFillColorPrimaryBrush"];
+            }
+            else if (isMultiTouchpad)
+            {
+                detectedSpacingText.Text = "Detected spacing: — (re-record to measure)";
+                detectedSpacingText.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            }
+            else
+            {
+                detectedSpacingText.Text = "Detected spacing: — (multi-finger touchpad only)";
+                detectedSpacingText.Foreground = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+            }
+        };
+
+        var modalTitleText = new TextBlock
+        {
+            Text = "Record Gesture",
+            Style = (Style)Application.Current.Resources["SubtitleTextBlockStyle"]
+        };
+
+        var gestureModalColumns = new Grid { ColumnSpacing = 20 };
+        gestureModalColumns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(padWidth) });
+        gestureModalColumns.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(310) });
+
+        var leftPadColumn = new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                drawPadBorder,
+                new Grid
+                {
+                    Children =
+                    {
+                        detectedBadge,
+                        new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Children = { clearPadBtn } }
+                    }
+                },
+                drawStatusText
+            }
+        };
+
+        var rightOptionsColumn = new StackPanel
+        {
+            Spacing = 10,
+            VerticalAlignment = VerticalAlignment.Top,
+            Children =
+            {
+                shapeOptionsPanel,
+                repeatBox
+            }
+        };
+
+        Grid.SetColumn(leftPadColumn, 0);
+        Grid.SetColumn(rightOptionsColumn, 1);
+        gestureModalColumns.Children.Add(leftPadColumn);
+        gestureModalColumns.Children.Add(rightOptionsColumn);
+
+        var applyModalBtn = new Button
+        {
+            Content = "Apply Gesture",
+            Style = (Style)Application.Current.Resources["AccentButtonStyle"],
+            MinWidth = 120
+        };
+        var cancelModalBtn = new Button
+        {
+            Content = "Cancel",
+            MinWidth = 96
+        };
+        var modalFooterRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Children = { applyModalBtn, cancelModalBtn }
+        };
+
+        var modalFooter = new Border
+        {
+            BorderBrush = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"],
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Padding = new Thickness(0, 12, 0, 0),
+            Margin = new Thickness(0, 4, 0, 0),
+            Child = modalFooterRow
+        };
+
+        string baseDialogTitle = isNew ? "New Gesture & Action" : "Edit Gesture & Action";
+        var gestureModalPanel = new StackPanel
+        {
+            Spacing = 12,
+            Width = padWidth + 330,
+            Visibility = Visibility.Collapsed,
+            Children =
+            {
+                gestureModalColumns,
+                modalFooter
+            }
+        };
+
         var conditionsSection = new StackPanel { Spacing = 10 };
         conditionsSection.Children.Add(modRow);
         conditionsSection.Children.Add(titleFilterBox);
@@ -2730,19 +3057,22 @@ public sealed partial class RulesPage : Page
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
         };
 
-        var wizardRoot = new StackPanel { Spacing = 14, Padding = new Thickness(0, 0, 14, 0) };
+        var wizardRoot = new StackPanel { Spacing = 14, Width = padWidth + 14, Padding = new Thickness(0, 0, 14, 0) };
         wizardRoot.Children.Add(stepIndicator);
         wizardRoot.Children.Add(step1Panel);
         wizardRoot.Children.Add(step2Panel);
         wizardRoot.Children.Add(step3Panel);
 
+        var dialogRootGrid = new Grid();
+        dialogRootGrid.Children.Add(wizardRoot);
+        dialogRootGrid.Children.Add(gestureModalPanel);
+
         var wizardScroll = new ScrollViewer
         {
-            Width = padWidth + 14,
             MaxHeight = Math.Max(300, XamlRoot.Size.Height - 220),
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            Content = wizardRoot
+            Content = dialogRootGrid
         };
 
         int currentStep = 1;
@@ -2757,7 +3087,7 @@ public sealed partial class RulesPage : Page
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Primary
         };
-        dialog.Resources["ContentDialogMaxWidth"] = 500.0;
+        dialog.Resources["ContentDialogMaxWidth"] = 820.0;
 
         void GoToStep(int step)
         {
@@ -2772,7 +3102,7 @@ public sealed partial class RulesPage : Page
                 {
                     TriggerType.KeyboardChord => "Step 1 of 3  •  Record a keyboard chord",
                     TriggerType.KnockPattern => "Step 1 of 3  •  Configure or record a knock pattern",
-                    _ => "Step 1 of 3  •  Draw or swipe a gesture"
+                    _ => "Step 1 of 3  •  Configure gesture sequence"
                 },
                 2 => "Step 2 of 3  •  Assign an action",
                 _ => "Step 3 of 3  •  Conditions & macro (optional)"
@@ -2780,10 +3110,223 @@ public sealed partial class RulesPage : Page
 
             dialog.PrimaryButtonText = step == 3 ? "Save" : "Next";
             dialog.SecondaryButtonText = step == 1 ? "" : "Back";
+            dialog.CloseButtonText = "Cancel";
         }
+
+        void SelectFingerSpacing(FingerSpacingMode mode)
+        {
+            fingerSpacingCombo.SelectedItem = mode switch
+            {
+                FingerSpacingMode.Small => spacingSmall,
+                FingerSpacingMode.Medium => spacingMedium,
+                FingerSpacingMode.Large => spacingLarge,
+                _ => spacingAny
+            };
+        }
+
+        openGestureModal = stepIdx =>
+        {
+            isGestureModalOpen = true;
+            editingStepIndex = stepIdx;
+            bool isPrimaryTarget = stepIdx == 0 || (stepIdx < 0 && !HasPrimaryGesture());
+
+            modalPoints.Clear();
+            modalFingerStrokes.Clear();
+            modalTapPoints.Clear();
+            modalBuiltInId = null;
+            modalMeasuredSpread = 0;
+            modalHasNewDrawing = false;
+
+            if (isPrimaryTarget && stepIdx == 0)
+            {
+                modalTitleText.Text = "Edit Primary Gesture (#1)";
+                modalSource = detectedSource;
+                modalFingers = detectedFingers;
+                modalBuiltInId = recordedBuiltInId;
+                modalPoints.AddRange(drawnPoints);
+                modalFingerStrokes.AddRange(drawnFingerStrokes.Select(s => new List<GesturePoint>(s)));
+                modalTapPoints.AddRange(recordedTapPoints);
+                ignoreStartCheck.IsChecked = primaryIgnoreStart;
+                ignoreAspectCheck.IsChecked = primaryIgnoreAspect;
+                matchFormationCheck.IsChecked = primaryMatchFormation;
+                SelectFingerSpacing(primaryFingerSpacing);
+                repeatBox.Value = primaryRepetitions;
+                RestoreCurrentPrimaryOnCanvas();
+                drawStatusText.Text = "Swipe touchpad (2–5F) or drag on the pad to re-record, or adjust options below.";
+            }
+            else if (stepIdx > 0 && stepIdx - 1 < followUpSteps.Count)
+            {
+                var step = followUpSteps[stepIdx - 1];
+                modalTitleText.Text = $"Edit Follow-Up Gesture (#{stepIdx + 1})";
+                modalSource = step.InputSource;
+                modalFingers = step.FingerCount;
+                modalBuiltInId = step.GestureId;
+                ignoreStartCheck.IsChecked = step.IgnoreStartPoint;
+                ignoreAspectCheck.IsChecked = step.IgnoreAspectRatio;
+                matchFormationCheck.IsChecked = step.MatchFingerFormation;
+                SelectFingerSpacing(step.FingerSpacing);
+                repeatBox.Value = Math.Clamp(step.RequiredRepetitions, 1, 5);
+                RestoreCurrentPrimaryOnCanvas();
+                drawStatusText.Text = "Swipe touchpad (2–5F) or drag on the pad to re-record, or adjust options below.";
+            }
+            else
+            {
+                modalTitleText.Text = isPrimaryTarget
+                    ? "Record Primary Gesture (#1)"
+                    : $"Record Follow-Up Gesture (#{followUpSteps.Count + 2})";
+                modalSource = GestureInputSource.Any;
+                modalFingers = 0;
+                ignoreStartCheck.IsChecked = false;
+                ignoreAspectCheck.IsChecked = false;
+                matchFormationCheck.IsChecked = false;
+                SelectFingerSpacing(FingerSpacingMode.Any);
+                repeatBox.Value = 1;
+                drawCanvas.Children.Clear();
+                drawStatusText.Text = "Pad active — swipe touchpad (2–5F) or drag with mouse.";
+            }
+
+            UpdateDetectedBadge();
+            setPadArmed?.Invoke(true, false);
+            dialog.Title = modalTitleText.Text;
+            wizardRoot.Visibility = Visibility.Collapsed;
+            gestureModalPanel.Visibility = Visibility.Visible;
+            dialog.PrimaryButtonText = "";
+            dialog.SecondaryButtonText = "";
+            dialog.CloseButtonText = "";
+        };
+
+        void CloseGestureModal(bool commit)
+        {
+            if (commit)
+            {
+                bool optIgnoreStart = ignoreStartCheck.IsChecked == true;
+                bool optIgnoreAspect = ignoreAspectCheck.IsChecked == true;
+                bool optMatchFormation = matchFormationCheck.IsChecked == true;
+                int optRepetitions = double.IsNaN(repeatBox.Value) ? 1 : Math.Clamp((int)repeatBox.Value, 1, 5);
+                var optSpacing = (fingerSpacingCombo.SelectedItem as ComboBoxItem)?.Tag is FingerSpacingMode fsm
+                    ? fsm
+                    : FingerSpacingMode.Any;
+
+                bool isPrimaryTarget = editingStepIndex == 0 || (editingStepIndex < 0 && !HasPrimaryGesture());
+                if (isPrimaryTarget)
+                {
+                    primaryRepetitions = optRepetitions;
+                    primaryIgnoreStart = optIgnoreStart;
+                    primaryIgnoreAspect = optIgnoreAspect;
+                    primaryMatchFormation = optMatchFormation;
+                    primaryFingerSpacing = optSpacing;
+
+                    if (modalHasNewDrawing)
+                    {
+                        detectedSource = modalSource;
+                        detectedFingers = modalFingers;
+                        recordedBuiltInId = modalBuiltInId;
+                        drawnPoints.Clear();
+                        drawnPoints.AddRange(modalPoints);
+                        drawnFingerStrokes.Clear();
+                        drawnFingerStrokes.AddRange(modalFingerStrokes.Select(s => new List<GesturePoint>(s)));
+                        recordedTapPoints.Clear();
+                        recordedTapPoints.AddRange(modalTapPoints);
+                    }
+                }
+                else
+                {
+                    string gid;
+                    if (modalHasNewDrawing)
+                    {
+                        if (!string.IsNullOrEmpty(modalBuiltInId))
+                        {
+                            gid = modalBuiltInId;
+                        }
+                        else
+                        {
+                            int labelNum = editingStepIndex > 0 ? editingStepIndex + 1 : followUpSteps.Count + 2;
+                            string prefix = modalSource == GestureInputSource.Touchpad && modalFingers > 0
+                                ? $"Follow-Up {modalFingers}F #{labelNum}"
+                                : $"Follow-Up #{labelNum}";
+                            var custom = new GestureDefinition
+                            {
+                                Name = prefix,
+                                IsBuiltIn = false,
+                                Points = [.. GestureRecognizer.Resample(modalPoints, 32)],
+                                FingerStrokes = modalFingerStrokes.Count > 1 ? [.. modalFingerStrokes] : null
+                            };
+                            pendingCustomFollowUpGestures.Add(custom);
+                            gid = custom.Id;
+                        }
+                    }
+                    else if (editingStepIndex > 0 && editingStepIndex - 1 < followUpSteps.Count)
+                    {
+                        gid = followUpSteps[editingStepIndex - 1].GestureId;
+                    }
+                    else
+                    {
+                        gid = string.Empty;
+                    }
+
+                    if (!string.IsNullOrEmpty(gid))
+                    {
+                        var updatedStep = new GestureSequenceStep
+                        {
+                            GestureId = gid,
+                            InputSource = modalSource,
+                            FingerCount = modalFingers,
+                            RequiredRepetitions = optRepetitions,
+                            IgnoreStartPoint = optIgnoreStart,
+                            IgnoreAspectRatio = optIgnoreAspect,
+                            MatchFingerFormation = optMatchFormation,
+                            FingerSpacing = optSpacing
+                        };
+
+                        if (editingStepIndex > 0 && editingStepIndex - 1 < followUpSteps.Count)
+                        {
+                            followUpSteps[editingStepIndex - 1] = updatedStep;
+                        }
+                        else
+                        {
+                            followUpSteps.Add(updatedStep);
+                        }
+                    }
+                }
+
+                refreshSequenceList?.Invoke();
+            }
+
+            isGestureModalOpen = false;
+            editingStepIndex = -1;
+            setPadArmed?.Invoke(false, false);
+            gestureModalPanel.Visibility = Visibility.Collapsed;
+            wizardRoot.Visibility = Visibility.Visible;
+            dialog.Title = baseDialogTitle;
+            GoToStep(1);
+        }
+
+        applyModalBtn.Click += (_, _) =>
+        {
+            if (editingStepIndex < 0 && !modalHasNewDrawing)
+            {
+                drawStatusText.Text = "⚠ Draw or swipe a gesture on the pad first.";
+                return;
+            }
+            CloseGestureModal(commit: true);
+        };
+
+        cancelModalBtn.Click += (_, _) => CloseGestureModal(commit: false);
 
         dialog.PrimaryButtonClick += (_, args) =>
         {
+            if (isGestureModalOpen)
+            {
+                args.Cancel = true;
+                if (editingStepIndex < 0 && !modalHasNewDrawing)
+                {
+                    drawStatusText.Text = "⚠ Draw or swipe a gesture on the pad first.";
+                    return;
+                }
+                CloseGestureModal(commit: true);
+                return;
+            }
+
             if (currentStep == 1 && selectedTriggerType == TriggerType.KeyboardChord)
             {
                 StopChordRecording();
@@ -2804,6 +3347,13 @@ public sealed partial class RulesPage : Page
 
         dialog.SecondaryButtonClick += (_, args) =>
         {
+            if (isGestureModalOpen)
+            {
+                args.Cancel = true;
+                CloseGestureModal(commit: false);
+                return;
+            }
+
             if (currentStep > 1)
             {
                 args.Cancel = true;
@@ -2814,134 +3364,75 @@ public sealed partial class RulesPage : Page
         App.Engine.BeginRecording(
             onTouchpadLive: (fingerPaths, fingers) =>
             {
-                if (currentStep != 1 || !isPadArmed || fingers < 2 || fingerPaths.Count == 0) return;
+                if (!isGestureModalOpen || !isPadArmed || fingers < 2 || fingerPaths.Count == 0) return;
                 lastTouchpadEvent = DateTimeOffset.UtcNow;
                 RenderMultiFingerPaths(fingerPaths);
-                if (!isRecordingFollowUp)
-                {
-                    detectedSource = GestureInputSource.Touchpad;
-                    detectedFingers = fingers;
-                    UpdateDetectedBadge();
-                }
-                drawStatusText.Text = isRecordingFollowUp
-                    ? $"Recording {fingers}-finger follow-up gesture..."
-                    : $"Recording {fingers}-finger touchpad gesture...";
+                modalSource = GestureInputSource.Touchpad;
+                modalFingers = fingers;
+                UpdateDetectedBadge();
+                drawStatusText.Text = $"Recording {fingers}-finger touchpad gesture...";
             },
             onTouchpadCompleted: tpResult =>
             {
-                if (currentStep != 1 || !isPadArmed) return;
-
-                if (isRecordingFollowUp)
-                {
-                    lastTouchpadEvent = DateTimeOffset.UtcNow;
-                    string gid;
-                    if (tpResult.Kind == TouchpadGestureKind.Tap) gid = "builtin-tap";
-                    else if (tpResult.Kind == TouchpadGestureKind.PinchIn) gid = "builtin-pinch-in";
-                    else if (tpResult.Kind == TouchpadGestureKind.PinchOut) gid = "builtin-pinch-out";
-                    else
-                    {
-                        var scaledFingerStrokes = new List<List<GesturePoint>>();
-                        foreach (var fPath in tpResult.FingerPaths)
-                        {
-                            var scaledPath = new List<GesturePoint>(fPath.Count);
-                            foreach (var p in fPath)
-                            {
-                                scaledPath.Add(new GesturePoint(20 + p.X * (padWidth - 40), 20 + p.Y * (padHeight - 40)));
-                            }
-                            if (scaledPath.Count >= 2)
-                            {
-                                scaledFingerStrokes.Add([.. GestureRecognizer.Resample(scaledPath, 32)]);
-                            }
-                        }
-
-                        var custom = new GestureDefinition
-                        {
-                            Name = $"Follow-Up {tpResult.FingerCount}F #{followUpSteps.Count + 2}",
-                            IsBuiltIn = false,
-                            Points = [.. GestureRecognizer.Resample(tpResult.CentroidPath, 32)],
-                            FingerStrokes = scaledFingerStrokes.Count > 1 ? scaledFingerStrokes : null
-                        };
-                        pendingCustomFollowUpGestures.Add(custom);
-                        gid = custom.Id;
-                    }
-
-                    followUpSteps.Add(new GestureSequenceStep
-                    {
-                        GestureId = gid,
-                        InputSource = GestureInputSource.Touchpad,
-                        FingerCount = tpResult.FingerCount
-                    });
-                    setPadArmed?.Invoke(false, false);
-                    RestoreCurrentPrimaryOnCanvas();
-                    refreshSequenceList?.Invoke();
-                    drawStatusText.Text = $"Added follow-up {tpResult.FingerCount}F touchpad gesture (#{followUpSteps.Count + 1}).";
-                    return;
-                }
+                if (!isGestureModalOpen || !isPadArmed) return;
 
                 lastTouchpadEvent = DateTimeOffset.UtcNow;
-                detectedSource = GestureInputSource.Touchpad;
-                detectedFingers = tpResult.FingerCount;
+                modalSource = GestureInputSource.Touchpad;
+                modalFingers = tpResult.FingerCount;
+                modalMeasuredSpread = tpResult.MedianFingerSpread;
+                modalHasNewDrawing = true;
                 UpdateDetectedBadge();
 
                 if (tpResult.Kind == TouchpadGestureKind.Tap)
                 {
-                    drawnPoints.Clear();
-                    drawnFingerStrokes.Clear();
-                    recordedTapPoints.Clear();
+                    modalPoints.Clear();
+                    modalFingerStrokes.Clear();
+                    modalTapPoints.Clear();
                     foreach (var fp in tpResult.FingerPaths)
                     {
-                        if (fp.Count > 0) recordedTapPoints.Add(fp[0]);
+                        if (fp.Count > 0) modalTapPoints.Add(fp[0]);
                     }
-                    recordedBuiltInId = "builtin-tap";
+                    modalBuiltInId = "builtin-tap";
                     RenderTapDots(tpResult.FingerPaths, tpResult.FingerCount);
                     drawStatusText.Text = $"Recorded {tpResult.FingerCount}-Finger Tap!";
                     setPadArmed?.Invoke(false, false);
-                    refreshSequenceList?.Invoke();
                     return;
                 }
 
                 if (tpResult.Kind == TouchpadGestureKind.PinchIn || tpResult.Kind == TouchpadGestureKind.PinchOut)
                 {
-                    drawnPoints.Clear();
-                    drawnFingerStrokes.Clear();
-                    recordedBuiltInId = tpResult.Kind == TouchpadGestureKind.PinchIn ? "builtin-pinch-in" : "builtin-pinch-out";
+                    modalPoints.Clear();
+                    modalFingerStrokes.Clear();
+                    modalTapPoints.Clear();
+                    modalBuiltInId = tpResult.Kind == TouchpadGestureKind.PinchIn ? "builtin-pinch-in" : "builtin-pinch-out";
                     RenderMultiFingerPaths(tpResult.FingerPaths);
                     drawStatusText.Text = $"Recorded {tpResult.FingerCount}-Finger {(tpResult.Kind == TouchpadGestureKind.PinchIn ? "Pinch In" : "Pinch Out")}!";
                     setPadArmed?.Invoke(false, false);
-                    refreshSequenceList?.Invoke();
                     return;
                 }
 
-                recordedBuiltInId = null;
-                drawnPoints.Clear();
-                drawnFingerStrokes.Clear();
+                modalBuiltInId = null;
+                modalTapPoints.Clear();
+                modalPoints.Clear();
+                modalFingerStrokes.Clear();
 
-                foreach (var p in tpResult.CentroidPath)
-                {
-                    drawnPoints.Add(new GesturePoint(20 + p.X * (padWidth - 40), 20 + p.Y * (padHeight - 40)));
-                }
+                modalPoints.AddRange(tpResult.CentroidPath);
 
                 foreach (var fPath in tpResult.FingerPaths)
                 {
-                    var scaledPath = new List<GesturePoint>(fPath.Count);
-                    foreach (var p in fPath)
+                    if (fPath.Count >= 2)
                     {
-                        scaledPath.Add(new GesturePoint(20 + p.X * (padWidth - 40), 20 + p.Y * (padHeight - 40)));
-                    }
-                    if (scaledPath.Count >= 2)
-                    {
-                        drawnFingerStrokes.Add([.. GestureRecognizer.Resample(scaledPath, 32)]);
+                        modalFingerStrokes.Add([.. GestureRecognizer.Resample(fPath, 32)]);
                     }
                 }
 
                 RenderMultiFingerPaths(tpResult.FingerPaths);
 
-                var match = App.Engine.TestRecognize(drawnPoints);
+                var match = App.Engine.TestRecognize(modalPoints);
                 drawStatusText.Text = match.Gesture is not null
                     ? $"Recorded {tpResult.FingerCount}-Finger Swipe (matches {match.Gesture.Name} at {match.Score:P0})."
-                    : $"Recorded {tpResult.FingerCount}-Finger Swipe ({drawnFingerStrokes.Count} colored shapes).";
+                    : $"Recorded {tpResult.FingerCount}-Finger Swipe ({modalFingerStrokes.Count} colored shapes).";
                 setPadArmed?.Invoke(false, false);
-                refreshSequenceList?.Invoke();
             });
 
         try
@@ -3021,6 +3512,10 @@ public sealed partial class RulesPage : Page
 
                 rule.InputSource = detectedSource;
                 rule.FingerCount = detectedFingers;
+                rule.IgnoreStartPoint = primaryIgnoreStart;
+                rule.IgnoreAspectRatio = primaryIgnoreAspect;
+                rule.MatchFingerFormation = primaryMatchFormation;
+                rule.FingerSpacing = primaryFingerSpacing;
                 foreach (var fg in pendingCustomFollowUpGestures)
                 {
                     App.Engine.Profile.Gestures.Add(fg);
@@ -3039,7 +3534,7 @@ public sealed partial class RulesPage : Page
             if (altCheck.IsChecked == true) mods |= ModifierKeyFilter.Alt;
             if (shiftCheck.IsChecked == true) mods |= ModifierKeyFilter.Shift;
             rule.RequiredModifiers = mods;
-            rule.RequiredRepetitions = double.IsNaN(repeatBox.Value) ? 1 : Math.Clamp((int)repeatBox.Value, 1, 5);
+            rule.RequiredRepetitions = selectedTriggerType == TriggerType.Gesture ? primaryRepetitions : 1;
             rule.ExecutionDelayMs = double.IsNaN(executionDelayBox.Value) ? 0 : Math.Clamp((int)executionDelayBox.Value, 0, 5000);
 
             rule.Steps = macroSteps.Count > 0 ? [.. macroSteps] : null;

@@ -101,3 +101,14 @@ public enum ModifierKeyFilter
     Alt = 2,
     Shift = 4
 }
+
+/// <summary>
+/// Optional inter-finger spacing constraint for multi-finger touchpad gestures.
+/// </summary>
+public enum FingerSpacingMode
+{
+    Any = 0,
+    Small = 1,
+    Medium = 2,
+    Large = 3
+}

@@ -22,12 +22,42 @@ public sealed class MouseGestureHook : IDisposable
     private bool _isGestureActive;
     private GesturePoint _downPoint;
     private uint _downMouseData;
+    private bool _suppressScrollActive;
+    private long _suppressScrollUntilTicks;
     private bool _disposed;
 
     public bool IsEnabled { get; set; } = true;
     public TriggerButton TriggerButton { get; set; } = TriggerButton.Right;
     public double MinimumStrokeLength { get; set; } = 28.0;
     public Func<bool>? ShouldIgnoreCurrentWindow { get; set; }
+
+    public bool SuppressScrollEvents
+    {
+        get => Volatile.Read(ref _suppressScrollActive);
+        set => Volatile.Write(ref _suppressScrollActive, value);
+    }
+
+    public void SuppressScrollFor(TimeSpan duration)
+    {
+        Volatile.Write(ref _suppressScrollUntilTicks, DateTime.UtcNow.Ticks + duration.Ticks);
+    }
+
+    public void ClearScrollSuppression()
+    {
+        Volatile.Write(ref _suppressScrollActive, false);
+        Volatile.Write(ref _suppressScrollUntilTicks, 0);
+    }
+
+    private bool IsSuppressingScroll()
+    {
+        if (Volatile.Read(ref _suppressScrollActive))
+        {
+            return true;
+        }
+
+        long until = Volatile.Read(ref _suppressScrollUntilTicks);
+        return until > 0 && DateTime.UtcNow.Ticks < until;
+    }
 
     public event Action<GesturePoint>? StrokeStarted;
     public event Action<IReadOnlyList<GesturePoint>>? StrokeUpdated;
@@ -73,6 +103,13 @@ public sealed class MouseGestureHook : IDisposable
     {
         if (nCode >= 0 && IsEnabled)
         {
+            int rawMsg = (int)wParam;
+            if ((rawMsg == NativeMethods.WM_MOUSEWHEEL || rawMsg == NativeMethods.WM_MOUSEHWHEEL) &&
+                IsSuppressingScroll())
+            {
+                return 1;
+            }
+
             var hookStruct = Marshal.PtrToStructure<NativeMethods.MSLLHOOKSTRUCT>(lParam);
 
             // Never intercept our own replayed clicks.

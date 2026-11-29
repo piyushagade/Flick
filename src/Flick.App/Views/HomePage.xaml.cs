@@ -166,9 +166,23 @@ public sealed partial class HomePage : Page
         {
             string items = string.Join(", ", _detectedConflicts.Select(c =>
                 $"{c.FriendlyName} ({c.ValueName}={c.DisplayValue})"));
+            bool hasPanConflict = _detectedConflicts.Any(c =>
+                string.Equals(c.ValueName, "PanEnabled", StringComparison.Ordinal));
             ConflictInfoBar.Severity = InfoBarSeverity.Warning;
             ConflictInfoBar.Title = L.T("Home.ConflictTitle");
-            ConflictInfoBar.Message = L.T("Home.ConflictMessage", items);
+            ConflictInfoBar.Message = hasPanConflict
+                ? L.T("Home.ConflictMessageWithPan", items)
+                : L.T("Home.ConflictMessage", items);
+            if (hasPanConflict)
+            {
+                PanTipRecommendedText.Text = L.T("Home.ConflictPanTipRecommended");
+                PanTipAlternativeText.Text = L.T("Home.ConflictPanTipAlternative");
+                PanConflictTipPanel.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                PanConflictTipPanel.Visibility = Visibility.Collapsed;
+            }
             FixConflictsButton.Visibility = Visibility.Visible;
             SignOutButton.Visibility = Visibility.Collapsed;
             ConflictInfoBar.Visibility = Visibility.Visible;
@@ -187,6 +201,13 @@ public sealed partial class HomePage : Page
 
         string listText = string.Join("\n", _detectedConflicts.Select(c =>
             $"• {c.FriendlyName} ({c.ValueName}: {c.DisplayValue} → 0)"));
+        bool hasPanConflict = _detectedConflicts.Any(c =>
+            string.Equals(c.ValueName, "PanEnabled", StringComparison.Ordinal));
+        string dialogBody = L.T("Home.ConflictDialogContent", TouchpadConflictService.PrecisionTouchpadKeyPath, listText);
+        if (hasPanConflict)
+        {
+            dialogBody += "\n\n" + L.T("Home.ConflictDialogPanNote");
+        }
 
         var dialog = new ContentDialog
         {
@@ -194,7 +215,7 @@ public sealed partial class HomePage : Page
             Title = L.T("Home.ConflictDialogTitle"),
             Content = new TextBlock
             {
-                Text = L.T("Home.ConflictDialogContent", TouchpadConflictService.PrecisionTouchpadKeyPath, listText),
+                Text = dialogBody,
                 TextWrapping = TextWrapping.Wrap
             },
             PrimaryButtonText = L.T("Home.ConflictDialogPrimary"),
@@ -212,6 +233,7 @@ public sealed partial class HomePage : Page
         if (TouchpadConflictService.DisableConflicts(_detectedConflicts))
         {
             _detectedConflicts = [];
+            PanConflictTipPanel.Visibility = Visibility.Collapsed;
             FixConflictsButton.Visibility = Visibility.Collapsed;
             if (needsSignOut)
             {

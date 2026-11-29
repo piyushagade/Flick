@@ -18,9 +18,18 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.7.0",
+                "Shape-Aware Gesture Matching & Finger Formation",
+                Visibility.Visible,
+                [
+                    "Added Ignore Start Point & Ignore Aspect Ratio options for closed-loop and oval/circle gesture matching.",
+                    "Added Match Finger Formation and Finger Spacing (Small, Medium, Large) constraints for multi-finger Precision Touchpad gestures.",
+                    "Added Required Repetitions support for multi-step gesture sequences and improved gesture trail rendering."
+                ]),
+            new(
                 "v1.6.0",
                 "Multi-Language UI, Tray Quick Toggles & First-Run Onboarding",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Added multi-language UI support across 8 locales (English, Spanish, French, German, Hindi, Japanese, Korean, and Simplified Chinese) with a Settings picker and first-run language prompt.",
                     "Added a first-run trigger selection dialog with microphone notice for Acoustic Knock Detection.",
