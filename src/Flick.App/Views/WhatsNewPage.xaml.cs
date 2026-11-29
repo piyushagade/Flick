@@ -18,9 +18,18 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.8.0",
+                "Reopen Closed Apps & Explorer Folders",
+                Visibility.Visible,
+                [
+                    "Added Closed History tracking for recently closed desktop applications and File Explorer folders.",
+                    "Added the ReopenClosed action and a quick-pick ClosedHistoryPickerWindow to restore closed windows or folders on demand.",
+                    "Added Closed History Blacklist filtering in Settings to exclude specific background processes."
+                ]),
+            new(
                 "v1.7.1",
                 "Stationary-Anchor Touchpad Gestures & Pinch Refinement",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Added support for multi-finger touchpad gestures where one or more fingers remain stationary while another finger draws or swipes.",
                     "Refined pinch detection to require opposing finger motion so stationary-anchor swipes are not misclassified as pinches.",

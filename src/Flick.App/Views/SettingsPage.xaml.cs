@@ -121,6 +121,7 @@ public sealed partial class SettingsPage : Page
         SelectComboByTag(SneakPillStyleCombo, s.SneakPillStyle.ToString());
 
         IgnoredAppsBox.Text = string.Join(", ", s.IgnoredProcesses);
+        ClosedBlacklistBox.Text = string.Join(", ", s.ClosedHistoryBlacklist);
         RefreshSurfacesList();
         _loading = false;
     }
@@ -433,6 +434,17 @@ public sealed partial class SettingsPage : Page
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         App.Engine.Profile.Settings.IgnoredProcesses = list;
+        App.Engine.SaveProfile();
+    }
+
+    private void ClosedBlacklistBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        var list = ClosedBlacklistBox.Text
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        App.Engine.Profile.Settings.ClosedHistoryBlacklist = list;
         App.Engine.SaveProfile();
     }
 

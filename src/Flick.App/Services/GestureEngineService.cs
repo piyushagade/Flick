@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using Flick.App.Services.Sneak;
+using Flick.App.Views;
 using Flick.Core.Events;
+using Flick.Core.History;
 using Flick.Core.Keyboard;
 using Flick.Core.Knock;
 using Flick.Core.Models;
@@ -43,6 +45,8 @@ public sealed class GestureEngineService : IDisposable
     private readonly GestureTrailOverlay _overlay = new();
     private readonly SneakOrbOverlay _sneakOverlay = new();
     private readonly HotCornerService _hotCorners;
+    private readonly ClosedHistoryService _closedHistory;
+    private ClosedHistoryPickerWindow? _closedPicker;
     private DispatcherQueue? _uiDispatcher;
     private bool _isRecording;
     private CancellationTokenSource? _sequenceTimeoutCts;
@@ -52,6 +56,7 @@ public sealed class GestureEngineService : IDisposable
 
     public FlickProfile Profile { get; private set; }
     public ObservableCollection<GestureActivityItem> RecentActivity { get; } = [];
+    public ClosedHistoryService ClosedHistory => _closedHistory;
     public bool IsTouchpadDetected => _touchpadHook.IsTouchpadDetected;
     public bool IsRecording => _isRecording;
 
@@ -63,6 +68,10 @@ public sealed class GestureEngineService : IDisposable
         Profile = _store.Load();
 
         _executor.ToggleSneakHandler = showAll => _sneakOverlay.Toggle(showAll);
+        _closedHistory = new ClosedHistoryService(
+            getIgnoredProcesses: () => Profile.Settings.IgnoredProcesses,
+            getBlacklist: () => Profile.Settings.ClosedHistoryBlacklist);
+        _executor.ReopenClosedHandler = HandleReopenClosed;
 
         _hotCorners = new HotCornerService(
             canTrigger: () => Profile.Settings.IsEnabled && !_isRecording && !ShouldIgnoreCurrent(),
@@ -125,6 +134,42 @@ public sealed class GestureEngineService : IDisposable
         _touchpadHook.Start();
         _keyboardHook.Start();
         _systemEvents.Start();
+        _closedHistory.PurgeBlacklisted();
+        _closedHistory.Start();
+    }
+
+    private void HandleReopenClosed(string payload)
+    {
+        string cmd = payload?.Trim() ?? string.Empty;
+        if (string.Equals(cmd, "Picker", StringComparison.OrdinalIgnoreCase))
+        {
+            _uiDispatcher?.TryEnqueue(() =>
+            {
+                _closedPicker ??= new ClosedHistoryPickerWindow(_closedHistory);
+                _closedPicker.ShowCentered();
+            });
+            return;
+        }
+
+        if (string.Equals(cmd, "App", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = _closedHistory.RestoreLatest(ClosedEntryKind.App);
+            return;
+        }
+
+        if (string.Equals(cmd, "Folder", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = _closedHistory.RestoreLatest(ClosedEntryKind.Folder);
+            return;
+        }
+
+        if (string.Equals(cmd, "Reopen3", StringComparison.OrdinalIgnoreCase))
+        {
+            _ = _closedHistory.RestoreBatch(3);
+            return;
+        }
+
+        _ = _closedHistory.RestoreLatest(null);
     }
 
     public void BeginRecording(
@@ -219,6 +264,7 @@ public sealed class GestureEngineService : IDisposable
         _hotCorners.Configure(
             Profile.Settings.IsEnabled && !_isRecording && Profile.Settings.EnableHotCorners,
             Profile.Settings.HotCornerActions);
+        _closedHistory.PurgeBlacklisted();
         StartupService.SetStartWithWindows(Profile.Settings.StartWithWindows);
     }
 
@@ -942,5 +988,7 @@ public sealed class GestureEngineService : IDisposable
         _systemEvents.Dispose();
         _overlay.Dispose();
         _sneakOverlay.Dispose();
+        _closedHistory.Dispose();
+        _closedPicker?.Close();
     }
 }

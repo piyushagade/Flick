@@ -646,6 +646,11 @@
                             loc:Localize.Header="Settings.IgnoredAppsHeader"
                             PlaceholderText="mstsc, vncviewer, cs2"
                             LostFocus="IgnoredAppsBox_LostFocus" />
+                        <TextBox
+                            x:Name="ClosedBlacklistBox"
+                            Header="Reopen Closed Blacklist (comma-separated apps, titles, or folders)"
+                            PlaceholderText="bins, bins.exe, Picture in picture"
+                            LostFocus="ClosedBlacklistBox_LostFocus" />
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <Button Content="Export Profile..." loc:Localize.Key="Settings.ExportProfile" Click="ExportProfile_Click" />
                             <Button Content="Import Profile..." loc:Localize.Key="Settings.ImportProfile" Click="ImportProfile_Click" />

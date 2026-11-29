@@ -71,6 +71,7 @@ public sealed class AppSettings
     public bool HasCompletedLanguageSetup { get; set; } = false;
     public bool HasCompletedTriggerSetup { get; set; } = false;
     public List<string> IgnoredProcesses { get; set; } = ["mstsc", "vncviewer"];
+    public List<string> ClosedHistoryBlacklist { get; set; } = ["bins", "bins.exe"];
 
     // Sneak portal customization
     public SneakBorderStyle SneakBorderStyle { get; set; } = SneakBorderStyle.Ripple;

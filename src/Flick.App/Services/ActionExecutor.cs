@@ -70,6 +70,7 @@ public sealed class ActionExecutor
     };
 
     public Action<bool>? ToggleSneakHandler { get; set; }
+    public Action<string>? ReopenClosedHandler { get; set; }
     private nint _lastMaxToggleHwnd;
     private long _lastMaxToggleTick;
 
@@ -149,6 +150,10 @@ public sealed class ActionExecutor
 
             case ActionType.TextSnippet:
                 SendUnicodeText(payload);
+                break;
+
+            case ActionType.ReopenClosed:
+                ReopenClosedHandler?.Invoke(payload);
                 break;
         }
     }

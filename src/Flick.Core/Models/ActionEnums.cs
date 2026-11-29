@@ -66,7 +66,8 @@ public enum ActionType
     MqttPublish,
     RunProgram,
     TextSnippet,
-    RunPowerShell
+    RunPowerShell,
+    ReopenClosed
 }
 
 /// <summary>

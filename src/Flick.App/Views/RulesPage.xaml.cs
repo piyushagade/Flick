@@ -940,7 +940,20 @@ public sealed partial class RulesPage : Page
                 new("Type Custom Text...", "")
             ],
             true,
-            "Text to type...")
+            "Text to type..."),
+        new(
+            ActionType.ReopenClosed,
+            "\uE81C",
+            "Reopen Closed (Apps & Folders)",
+            [
+                new("Reopen Last Closed (App or Folder)", "Smart"),
+                new("Reopen Last Closed App", "App"),
+                new("Reopen Last Closed Folder", "Folder"),
+                new("Show Closed History Picker", "Picker"),
+                new("Reopen Last 3 Closed Items", "Reopen3")
+            ],
+            false,
+            "")
     ];
 
     private static readonly Windows.UI.Color[] FingerColors =

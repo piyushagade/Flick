@@ -47,6 +47,7 @@ public sealed class ProfileStore
                     loaded.Settings ??= new AppSettings();
                     loaded.Settings.HotCornerActions ??= [];
                     loaded.Settings.ScopeTrailColors ??= [];
+                    loaded.Settings.ClosedHistoryBlacklist ??= ["bins", "bins.exe"];
 
                     // Ensure newly added built-in gestures (e.g. builtin-tap, pinch) exist and have up-to-date multi-stroke previews in older profiles.
                     var existingById = new Dictionary<string, GestureDefinition>(StringComparer.Ordinal);
