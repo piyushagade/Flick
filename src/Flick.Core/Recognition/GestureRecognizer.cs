@@ -60,14 +60,16 @@ public sealed class GestureRecognizer
             var opts = optionsResolver?.Invoke(template.Id) ?? default;
             double score = 0;
 
+            bool usedMultiFinger = false;
             if (fingerPaths is { Count: > 1 } &&
                 template.FingerStrokes is { Count: > 1 } &&
                 fingerPaths.Count == template.FingerStrokes.Count)
             {
+                usedMultiFinger = true;
                 score = ScoreMultiFinger(fingerPaths, template.FingerStrokes, opts);
             }
 
-            if (score <= 0 && template.Points.Count >= 2)
+            if (!usedMultiFinger && score <= 0 && template.Points.Count >= 2)
             {
                 var cand = opts.IgnoreAspectRatio
                     ? (candidateStretch ??= Normalize(rawPoints, ignoreAspectRatio: true))
@@ -118,6 +120,19 @@ public sealed class GestureRecognizer
         int valid = 0;
         for (int i = 0; i < sortedCandidates.Count; i++)
         {
+            bool cStat = IsStationaryFinger(sortedCandidates[i]);
+            bool tStat = IsStationaryFinger(sortedTemplates[i]);
+            if (cStat && tStat)
+            {
+                totalScore += 1.0;
+                valid++;
+                continue;
+            }
+            if (cStat != tStat)
+            {
+                return 0;
+            }
+
             var cNorm = Normalize(sortedCandidates[i], opts.IgnoreAspectRatio);
             var tNorm = Normalize(sortedTemplates[i], opts.IgnoreAspectRatio);
             if (cNorm.Length == 0 || tNorm.Length == 0) continue;
@@ -128,6 +143,9 @@ public sealed class GestureRecognizer
 
         return valid == sortedCandidates.Count ? totalScore / valid : 0;
     }
+
+    public static bool IsStationaryFinger(IReadOnlyList<GesturePoint> points) =>
+        points.Count < 2 || ComputePathLength(points) < 0.025;
 
     private static List<IReadOnlyList<GesturePoint>> SortFingersByStart<T>(IReadOnlyList<T> fingers)
         where T : IReadOnlyList<GesturePoint>

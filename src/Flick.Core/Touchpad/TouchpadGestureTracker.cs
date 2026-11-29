@@ -125,7 +125,8 @@ public sealed class TouchpadGestureTracker
                 double currentLen = _centroidPath.Count >= 2
                     ? GestureRecognizer.ComputePathLength(_centroidPath)
                     : 0;
-                if (currentLen >= MinNormalizedSwipeDistance)
+                double maxFingerLen = ComputeMaxFingerPathLength();
+                if (currentLen >= MinNormalizedSwipeDistance || maxFingerLen >= MinNormalizedSwipeDistance)
                 {
                     StrokeUpdated?.Invoke(SnapshotFingerPaths(), _centroidPath, _peakFingers);
                 }
@@ -152,6 +153,7 @@ public sealed class TouchpadGestureTracker
         double pathLength = _centroidPath.Count >= 2
             ? GestureRecognizer.ComputePathLength(_centroidPath)
             : 0;
+        double maxFingerLength = ComputeMaxFingerPathLength();
 
         var fingerPaths = SnapshotFingerPaths();
         double medianSpread = ComputeMedianSpread();
@@ -160,7 +162,9 @@ public sealed class TouchpadGestureTracker
         {
             double delta = _lastPinchSpread - _initialPinchSpread;
             double minPinchDelta = Math.Max(0.05, MinNormalizedSwipeDistance * 0.7);
-            if (Math.Abs(delta) >= minPinchDelta && (pathLength < 0.22 || Math.Abs(delta) >= pathLength * 0.55))
+            if (Math.Abs(delta) >= minPinchDelta &&
+                (pathLength < 0.22 || Math.Abs(delta) >= pathLength * 0.55) &&
+                AreMultipleFingersMovingOpposite(fingerPaths))
             {
                 return new TouchpadGestureResult(
                     delta < 0 ? TouchpadGestureKind.PinchIn : TouchpadGestureKind.PinchOut,
@@ -171,7 +175,8 @@ public sealed class TouchpadGestureTracker
             }
         }
 
-        if (pathLength >= MinNormalizedSwipeDistance && _centroidPath.Count >= 2)
+        if ((pathLength >= MinNormalizedSwipeDistance || maxFingerLength >= MinNormalizedSwipeDistance) &&
+            (_centroidPath.Count >= 2 || maxFingerLength >= MinNormalizedSwipeDistance))
         {
             return new TouchpadGestureResult(
                 TouchpadGestureKind.Swipe,
@@ -210,6 +215,56 @@ public sealed class TouchpadGestureTracker
         FingerSpacingMode.Large => spread >= 0.245,
         _ => true
     };
+
+    private double ComputeMaxFingerPathLength()
+    {
+        double max = 0;
+        foreach (var path in _fingerPaths.Values)
+        {
+            if (path.Count >= 2)
+            {
+                double len = GestureRecognizer.ComputePathLength(path);
+                if (len > max) max = len;
+            }
+        }
+        return max;
+    }
+
+    private static bool AreMultipleFingersMovingOpposite(IReadOnlyList<IReadOnlyList<GesturePoint>> fingerPaths)
+    {
+        var displacements = new List<(double Dx, double Dy)>(fingerPaths.Count);
+        foreach (var path in fingerPaths)
+        {
+            if (path.Count < 2) continue;
+            double dx = path[^1].X - path[0].X;
+            double dy = path[^1].Y - path[0].Y;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            if (dist >= 0.025)
+            {
+                displacements.Add((dx / dist, dy / dist));
+            }
+        }
+
+        // At least 2 fingers must have moved significantly, and at least one pair must oppose each other (dot < 0.2).
+        if (displacements.Count < 2)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < displacements.Count; i++)
+        {
+            for (int j = i + 1; j < displacements.Count; j++)
+            {
+                double dot = displacements[i].Dx * displacements[j].Dx + displacements[i].Dy * displacements[j].Dy;
+                if (dot < 0.2)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
 
     private double ComputeMedianSpread()
     {

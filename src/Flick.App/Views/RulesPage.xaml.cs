@@ -1008,7 +1008,7 @@ public sealed partial class RulesPage : Page
         var existingGesture = App.Engine.Profile.Gestures.FirstOrDefault(g => g.Id == rule.GestureId);
 
         const double padWidth = 380;
-        const double padHeight = 215;
+        const double padHeight = 190;
 
         var drawCanvas = new Canvas
         {
@@ -1047,6 +1047,25 @@ public sealed partial class RulesPage : Page
             drawCanvas.Children.Clear();
             for (int f = 0; f < normalizedPaths.Count; f++)
             {
+                if (normalizedPaths[f].Count == 0) continue;
+
+                if (GestureRecognizer.IsStationaryFinger(normalizedPaths[f]))
+                {
+                    var p0 = normalizedPaths[f][0];
+                    double dx = 20 + p0.X * (padWidth - 40);
+                    double dy = 20 + p0.Y * (padHeight - 40);
+                    var dot = new Ellipse
+                    {
+                        Width = 12,
+                        Height = 12,
+                        Fill = new SolidColorBrush(FingerColors[f % FingerColors.Length])
+                    };
+                    Canvas.SetLeft(dot, dx - 6);
+                    Canvas.SetTop(dot, dy - 6);
+                    drawCanvas.Children.Add(dot);
+                    continue;
+                }
+
                 var poly = CreateFingerPolyline(f);
                 var scaled = normalizedPaths[f]
                     .Select(p => new GesturePoint(20 + p.X * (padWidth - 40), 20 + p.Y * (padHeight - 40)))
@@ -2858,13 +2877,6 @@ public sealed partial class RulesPage : Page
         };
         ToolTipService.SetToolTip(ignoreAspectCheck, "Stretches width and height independently so round circles and wide/tall ovals match each other.");
 
-        var matchFormationCheck = new CheckBox
-        {
-            Content = "Match finger spacing & relative positions",
-            IsChecked = rule.MatchFingerFormation
-        };
-        ToolTipService.SetToolTip(matchFormationCheck, "Requires your fingers to keep the same relative spacing and vertical offsets as recorded.");
-
         var fingerSpacingCombo = new ComboBox
         {
             Header = "Finger Spacing (optional)",
@@ -2907,7 +2919,6 @@ public sealed partial class RulesPage : Page
                 },
                 ignoreStartCheck,
                 ignoreAspectCheck,
-                matchFormationCheck,
                 spacingPanel
             }
         };
@@ -2915,7 +2926,6 @@ public sealed partial class RulesPage : Page
         updateModalOptionVisibility = () =>
         {
             bool isMultiTouchpad = modalSource == GestureInputSource.Touchpad && modalFingers >= 2;
-            matchFormationCheck.IsEnabled = isMultiTouchpad;
             fingerSpacingCombo.IsEnabled = isMultiTouchpad;
             if (isMultiTouchpad && modalMeasuredSpread > 0)
             {
@@ -3148,7 +3158,6 @@ public sealed partial class RulesPage : Page
                 modalTapPoints.AddRange(recordedTapPoints);
                 ignoreStartCheck.IsChecked = primaryIgnoreStart;
                 ignoreAspectCheck.IsChecked = primaryIgnoreAspect;
-                matchFormationCheck.IsChecked = primaryMatchFormation;
                 SelectFingerSpacing(primaryFingerSpacing);
                 repeatBox.Value = primaryRepetitions;
                 RestoreCurrentPrimaryOnCanvas();
@@ -3163,7 +3172,6 @@ public sealed partial class RulesPage : Page
                 modalBuiltInId = step.GestureId;
                 ignoreStartCheck.IsChecked = step.IgnoreStartPoint;
                 ignoreAspectCheck.IsChecked = step.IgnoreAspectRatio;
-                matchFormationCheck.IsChecked = step.MatchFingerFormation;
                 SelectFingerSpacing(step.FingerSpacing);
                 repeatBox.Value = Math.Clamp(step.RequiredRepetitions, 1, 5);
                 RestoreCurrentPrimaryOnCanvas();
@@ -3178,7 +3186,6 @@ public sealed partial class RulesPage : Page
                 modalFingers = 0;
                 ignoreStartCheck.IsChecked = false;
                 ignoreAspectCheck.IsChecked = false;
-                matchFormationCheck.IsChecked = false;
                 SelectFingerSpacing(FingerSpacingMode.Any);
                 repeatBox.Value = 1;
                 drawCanvas.Children.Clear();
@@ -3201,7 +3208,7 @@ public sealed partial class RulesPage : Page
             {
                 bool optIgnoreStart = ignoreStartCheck.IsChecked == true;
                 bool optIgnoreAspect = ignoreAspectCheck.IsChecked == true;
-                bool optMatchFormation = matchFormationCheck.IsChecked == true;
+                bool optMatchFormation = false;
                 int optRepetitions = double.IsNaN(repeatBox.Value) ? 1 : Math.Clamp((int)repeatBox.Value, 1, 5);
                 var optSpacing = (fingerSpacingCombo.SelectedItem as ComboBoxItem)?.Tag is FingerSpacingMode fsm
                     ? fsm
@@ -3420,7 +3427,13 @@ public sealed partial class RulesPage : Page
 
                 foreach (var fPath in tpResult.FingerPaths)
                 {
-                    if (fPath.Count >= 2)
+                    if (fPath.Count == 0) continue;
+
+                    if (GestureRecognizer.IsStationaryFinger(fPath))
+                    {
+                        modalFingerStrokes.Add([fPath[0], fPath[0]]);
+                    }
+                    else
                     {
                         modalFingerStrokes.Add([.. GestureRecognizer.Resample(fPath, 32)]);
                     }

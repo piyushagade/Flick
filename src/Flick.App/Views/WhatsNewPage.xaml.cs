@@ -18,9 +18,18 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.7.1",
+                "Stationary-Anchor Touchpad Gestures & Pinch Refinement",
+                Visibility.Visible,
+                [
+                    "Added support for multi-finger touchpad gestures where one or more fingers remain stationary while another finger draws or swipes.",
+                    "Refined pinch detection to require opposing finger motion so stationary-anchor swipes are not misclassified as pinches.",
+                    "Improved multi-finger template scoring and gesture recording behavior in Rules."
+                ]),
+            new(
                 "v1.7.0",
                 "Shape-Aware Gesture Matching & Finger Formation",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Added Ignore Start Point & Ignore Aspect Ratio options for closed-loop and oval/circle gesture matching.",
                     "Added Match Finger Formation and Finger Spacing (Small, Medium, Large) constraints for multi-finger Precision Touchpad gestures.",

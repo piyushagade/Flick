@@ -742,4 +742,55 @@ public sealed class GestureEngineTests
         Assert.Equal("seq-rep", second!.Value.CompletedRule?.Id);
         Assert.False(tracker.HasActiveSequence);
     }
+
+    [Fact]
+    public void TouchpadTracker_And_Recognizer_SupportHoldAndDrawGestures()
+    {
+        var tracker = new TouchpadGestureTracker();
+
+        // Finger 1 stays stationary at (0.30, 0.50); Finger 2 swipes right from (0.45, 0.50) -> (0.85, 0.50)
+        // Even though spread increases, this must be Swipe (not PinchOut).
+        tracker.ProcessFrame([new(1, 0.30, 0.50), new(2, 0.45, 0.50)]);
+        tracker.ProcessFrame([new(1, 0.30, 0.50), new(2, 0.65, 0.50)]);
+        tracker.ProcessFrame([new(1, 0.30, 0.50), new(2, 0.85, 0.50)]);
+        var result = tracker.ProcessFrame([]);
+
+        Assert.NotNull(result);
+        Assert.Equal(TouchpadGestureKind.Swipe, result!.Value.Kind);
+        Assert.Equal(2, result.Value.FingerCount);
+
+        var anchorSwipeTemplate = new GestureDefinition
+        {
+            Id = "anchor-swipe-right",
+            Name = "Anchor + Swipe Right",
+            Points = [new(0.375, 0.50), new(0.575, 0.50)],
+            FingerStrokes =
+            [
+                [new(0.30, 0.50), new(0.30, 0.50)],
+                [new(0.45, 0.50), new(0.85, 0.50)]
+            ]
+        };
+
+        var twoFingerSwipeTemplate = new GestureDefinition
+        {
+            Id = "two-finger-swipe-right",
+            Name = "2F Swipe Right",
+            Points = [new(0.35, 0.50), new(0.75, 0.50)],
+            FingerStrokes =
+            [
+                [new(0.30, 0.50), new(0.70, 0.50)],
+                [new(0.40, 0.50), new(0.80, 0.50)]
+            ]
+        };
+
+        // Anchor + Swipe Right should match anchorSwipeTemplate and NOT twoFingerSwipeTemplate
+        var ranked = _recognizer.RecognizeRanked(
+            result.Value.CentroidPath,
+            [anchorSwipeTemplate, twoFingerSwipeTemplate],
+            threshold: 0.65,
+            fingerPaths: result.Value.FingerPaths);
+
+        Assert.Single(ranked);
+        Assert.Equal("anchor-swipe-right", ranked[0].Gesture!.Id);
+    }
 }
