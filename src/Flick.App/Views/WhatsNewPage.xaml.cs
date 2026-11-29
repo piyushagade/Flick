@@ -18,9 +18,18 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.6.0",
+                "Multi-Language UI, Tray Quick Toggles & First-Run Onboarding",
+                Visibility.Visible,
+                [
+                    "Added multi-language UI support across 8 locales (English, Spanish, French, German, Hindi, Japanese, Korean, and Simplified Chinese) with a Settings picker and first-run language prompt.",
+                    "Added a first-run trigger selection dialog with microphone notice for Acoustic Knock Detection.",
+                    "Added a modern Tray Popup with Quick Toggles and enhanced Sneak Window Portal controls."
+                ]),
+            new(
                 "v1.5.0",
                 "Text Expansion & Dynamic Snippet Templates",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Added Text Expansion rules with OnDelimiter and Immediate trigger modes, plus Exact, CaseInsensitive, and SmartCase matching.",
                     "Added rich snippet templates supporting interactive {input}/{choice} prompts, {cursor} positioning, keystrokes, and delays.",
