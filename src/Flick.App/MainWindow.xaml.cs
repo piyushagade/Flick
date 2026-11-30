@@ -22,7 +22,7 @@ public sealed partial class MainWindow : Window
     private bool _languagePromptHandled;
     private readonly DispatcherQueueTimer _boundsSaveTimer;
 
-    public MainWindow()
+    public MainWindow(bool startMinimized = false)
     {
         InitializeComponent();
         Title = L.T("App.WindowTitle");
@@ -41,7 +41,7 @@ public sealed partial class MainWindow : Window
         _boundsSaveTimer.IsRepeating = false;
         _boundsSaveTimer.Tick += (_, _) => PersistWindowBoundsNow();
 
-        RestoreWindowBounds();
+        RestoreWindowBounds(startMinimized);
         AppWindow.Changed += OnAppWindowChanged;
 
         RefreshScopeCounts();
@@ -394,7 +394,7 @@ public sealed partial class MainWindow : Window
         App.Engine.SaveProfile();
     }
 
-    private void RestoreWindowBounds()
+    private void RestoreWindowBounds(bool startMinimized)
     {
         _isRestoringBounds = true;
         try
@@ -417,7 +417,7 @@ public sealed partial class MainWindow : Window
                 AppWindow.Resize(new SizeInt32(width, height));
             }
 
-            if (s.WindowMaximized && AppWindow.Presenter is OverlappedPresenter p)
+            if (!startMinimized && s.WindowMaximized && AppWindow.Presenter is OverlappedPresenter p)
             {
                 p.Maximize();
             }

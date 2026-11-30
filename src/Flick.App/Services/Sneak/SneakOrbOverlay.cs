@@ -597,11 +597,31 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
             _latestTotalCount = 0;
         }
 
+        int vx = SneakNativeMethods.GetSystemMetrics(SneakNativeMethods.SM_XVIRTUALSCREEN);
+        int vy = SneakNativeMethods.GetSystemMetrics(SneakNativeMethods.SM_YVIRTUALSCREEN);
+        int vw = Math.Max(1, SneakNativeMethods.GetSystemMetrics(SneakNativeMethods.SM_CXVIRTUALSCREEN));
+        int vh = Math.Max(1, SneakNativeMethods.GetSystemMetrics(SneakNativeMethods.SM_CYVIRTUALSCREEN));
+        if (vx != _virtX || vy != _virtY || vw != _virtW || vh != _virtH)
+        {
+            _virtX = vx;
+            _virtY = vy;
+            _virtW = vw;
+            _virtH = vh;
+            SneakNativeMethods.SetWindowPos(
+                _hwnd,
+                SneakNativeMethods.HWND_TOPMOST,
+                _virtX, _virtY, _virtW, _virtH,
+                SneakNativeMethods.SWP_NOACTIVATE);
+            InitVirtualOrbBuffer();
+        }
+
         _isActive = true;
         _isFadingOut = false;
         _isEmptyClosing = false;
         _emptyCloseProgress = 0f;
         _isParked = false;
+        _altPHeld = false;
+        _windowShown = false;
         _hasSnapshot = false;
         _opacity = Math.Max(0.2f, _opacity);
 
@@ -655,6 +675,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         _isEmptyClosing = false;
         _emptyCloseProgress = 0f;
         _isParked = false;
+        _altPHeld = false;
         _hasSnapshot = false;
         _windowShown = false;
         _opacity = 0f;
@@ -1519,11 +1540,28 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
             prcDirty = (nint)(&dirtyRect)
         };
 
-        SneakNativeMethods.UpdateLayeredWindowIndirect(_hwnd, ref info);
+        if (!SneakNativeMethods.UpdateLayeredWindowIndirect(_hwnd, ref info))
+        {
+            if (_screenDc != 0)
+            {
+                SneakNativeMethods.ReleaseDC(0, _screenDc);
+            }
+            _screenDc = SneakNativeMethods.GetDC(0);
+            SneakNativeMethods.UpdateLayeredWindow(
+                _hwnd, _screenDc, ref dst, ref size, _orbDc, ref src, 0, ref blend, SneakNativeMethods.ULW_ALPHA);
+        }
+
         if (!_windowShown)
         {
             _windowShown = true;
-            SneakNativeMethods.ShowWindow(_hwnd, SneakNativeMethods.SW_SHOWNOACTIVATE);
+            SneakNativeMethods.SetWindowPos(
+                _hwnd,
+                SneakNativeMethods.HWND_TOPMOST,
+                0, 0, 0, 0,
+                SneakNativeMethods.SWP_NOMOVE |
+                SneakNativeMethods.SWP_NOSIZE |
+                SneakNativeMethods.SWP_NOACTIVATE |
+                SneakNativeMethods.SWP_SHOWWINDOW);
         }
     }
 

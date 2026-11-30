@@ -46,8 +46,15 @@ public partial class App : Application
 
         ApplyLanguage(Engine.Profile.Settings.Language);
 
-        _window = new MainWindow();
+        bool startMinimized = Environment.GetCommandLineArgs()
+            .Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+
+        _window = new MainWindow(startMinimized);
         MainWindowInstance = _window;
+        if (startMinimized)
+        {
+            _window.AppWindow.Hide();
+        }
 
         nint hwnd = WindowNative.GetWindowHandle(_window);
         MainWindowHandle = hwnd;
@@ -68,6 +75,12 @@ public partial class App : Application
         {
             int cmd = NativeMethods.IsIconic(hwnd) ? NativeMethods.SW_RESTORE : NativeMethods.SW_SHOW;
             NativeMethods.ShowWindow(hwnd, cmd);
+            if (Engine.Profile.Settings.WindowMaximized &&
+                _window.AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter p &&
+                p.State != Microsoft.UI.Windowing.OverlappedPresenterState.Maximized)
+            {
+                p.Maximize();
+            }
             NativeMethods.SetForegroundWindow(hwnd);
             _window.Activate();
         }
@@ -137,9 +150,6 @@ public partial class App : Application
         };
         Tray.ExitRequested += ExitApplication;
         Tray.Start();
-
-        bool startMinimized = Environment.GetCommandLineArgs()
-            .Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
 
         if (!startMinimized)
         {

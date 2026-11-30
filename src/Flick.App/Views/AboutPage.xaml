@@ -42,7 +42,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <TextBlock Text="Flick for Windows 11" loc:Localize.Key="About.ProductTitle" Style="{StaticResource SubtitleTextBlockStyle}" />
                         <Border CornerRadius="6" Padding="8,2" Background="{ThemeResource SubtleFillColorSecondaryBrush}" VerticalAlignment="Center">
-                            <TextBlock Text="v1.8.0" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                            <TextBlock Text="v1.8.1" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
                         </Border>
                     </StackPanel>
                     <TextBlock

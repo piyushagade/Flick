@@ -18,9 +18,17 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.8.1",
+                "Startup Minimized & Sneak Multi-Monitor Polish",
+                Visibility.Visible,
+                [
+                    "Fixed --minimized startup so Flick launches cleanly in the system tray without flashing or prematurely maximizing, while restoring maximized state when opened.",
+                    "Improved Sneak Window Portal reliability across monitor/resolution changes with dynamic virtual-screen buffer sizing and topmost layered-window fallback."
+                ]),
+            new(
                 "v1.8.0",
                 "Reopen Closed Apps & Explorer Folders",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Added Closed History tracking for recently closed desktop applications and File Explorer folders.",
                     "Added the ReopenClosed action and a quick-pick ClosedHistoryPickerWindow to restore closed windows or folders on demand.",
