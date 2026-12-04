@@ -105,6 +105,33 @@
                 </Grid>
             </Button>
 
+            <!-- Cat Lock -->
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="10,7" CornerRadius="6" Click="ToggleCatLock_Click">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Ellipse x:Name="CatLockDot" Grid.Column="0" Width="9" Height="9" Fill="#EC4899" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="Cat Lock Protection" loc:Localize.Key="Tray.CatLock" VerticalAlignment="Center" />
+                    <FontIcon x:Name="CatLockCheck" Grid.Column="2" Glyph="&#xE73E;" FontSize="12" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+
+            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="4,6" />
+
+            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0" Padding="10,7" CornerRadius="6" Click="ManualCatLock_Click">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Grid.Column="0" Glyph="&#xE72E;" FontSize="14" Foreground="#EC4899" />
+                    <TextBlock Grid.Column="1" Text="Lock Keyboard Now" loc:Localize.Key="Tray.LockNow" VerticalAlignment="Center" />
+                </Grid>
+            </Button>
+
             <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="4,6" />
 
             <!-- Quick Navigation -->

@@ -614,7 +614,9 @@ public sealed partial class RulesPage : Page
                 KnockCount = src.KnockPattern.KnockCount,
                 SurfaceProfileId = src.KnockPattern.SurfaceProfileId,
                 SurfaceName = src.KnockPattern.SurfaceName,
-                RhythmRatios = [.. src.KnockPattern.RhythmRatios]
+                RhythmRatios = [.. src.KnockPattern.RhythmRatios],
+                SurfaceProfileSequence = [.. src.KnockPattern.SurfaceProfileSequence],
+                SurfaceNameSequence = [.. src.KnockPattern.SurfaceNameSequence]
             },
             ApplicationFilter = src.ApplicationFilter,
             WindowTitleFilter = src.WindowTitleFilter,
@@ -791,10 +793,40 @@ public sealed partial class RulesPage : Page
                 new("Snap Left", "SnapLeft"),
                 new("Snap Right", "SnapRight"),
                 new("Show Desktop", "ShowDesktop"),
-                new("Task View", "TaskView"),
-                new("Previous Virtual Desktop", "DesktopLeft"),
-                new("Next Virtual Desktop", "DesktopRight"),
                 new("Sneak (Peek Window Behind)", "Sneak")
+            ],
+            false,
+            ""),
+        new(
+            ActionType.WindowManagement,
+            "\uE7F4",
+            "Multi-Display Management",
+            [
+                new("Move Window to Next Monitor", "MoveToNextMonitor"),
+                new("Move Window to Previous Monitor", "MoveToPrevMonitor"),
+                new("Move Window to Primary Monitor", "MoveToPrimaryMonitor"),
+                new("Maximize Window on Next Monitor", "MaximizeNextMonitor"),
+                new("Maximize Window on Previous Monitor", "MaximizePrevMonitor"),
+                new("Center Window on Monitor", "CenterOnMonitor"),
+                new("Move Cursor to Next Monitor", "MoveCursorNextMonitor"),
+                new("Move Cursor to Previous Monitor", "MoveCursorPrevMonitor")
+            ],
+            false,
+            ""),
+        new(
+            ActionType.WindowManagement,
+            "\uE8A9",
+            "Virtual Desktops",
+            [
+                new("Next Virtual Desktop", "DesktopRight"),
+                new("Previous Virtual Desktop", "DesktopLeft"),
+                new("Move Window to Next Desktop", "MoveToNextDesktop"),
+                new("Move Window to Previous Desktop", "MoveToPrevDesktop"),
+                new("Move Window to Next Desktop & Follow", "MoveAndFollowNextDesktop"),
+                new("Move Window to Previous Desktop & Follow", "MoveAndFollowPrevDesktop"),
+                new("New Virtual Desktop", "NewDesktop"),
+                new("Close Current Virtual Desktop", "CloseDesktop"),
+                new("Task View", "TaskView")
             ],
             false,
             ""),
@@ -2421,7 +2453,9 @@ public sealed partial class RulesPage : Page
                 KnockCount = rule.KnockPattern.KnockCount,
                 SurfaceProfileId = rule.KnockPattern.SurfaceProfileId,
                 SurfaceName = rule.KnockPattern.SurfaceName,
-                RhythmRatios = [.. rule.KnockPattern.RhythmRatios]
+                RhythmRatios = [.. rule.KnockPattern.RhythmRatios],
+                SurfaceProfileSequence = [.. rule.KnockPattern.SurfaceProfileSequence],
+                SurfaceNameSequence = [.. rule.KnockPattern.SurfaceNameSequence]
             }
             : new KnockPatternDefinition();
 
@@ -2433,6 +2467,100 @@ public sealed partial class RulesPage : Page
             Header = "Target Surface",
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
+
+        var perKnockSurfacePanel = new StackPanel
+        {
+            Spacing = 6,
+            Visibility = workingKnock.SurfaceProfileSequence.Count > 0 ? Visibility.Visible : Visibility.Collapsed
+        };
+
+        var mixSurfacesCheck = new CheckBox
+        {
+            Content = "Mix surfaces per knock (e.g. Desk → Desk → Lid)",
+            IsChecked = workingKnock.SurfaceProfileSequence.Count > 0
+        };
+
+        void SyncSequenceLengths(int count)
+        {
+            while (workingKnock.SurfaceProfileSequence.Count < count)
+            {
+                workingKnock.SurfaceProfileSequence.Add(workingKnock.SurfaceProfileId);
+                workingKnock.SurfaceNameSequence.Add(
+                    string.IsNullOrWhiteSpace(workingKnock.SurfaceName) ? "Any Surface" : workingKnock.SurfaceName);
+            }
+            while (workingKnock.SurfaceProfileSequence.Count > count)
+            {
+                workingKnock.SurfaceProfileSequence.RemoveAt(workingKnock.SurfaceProfileSequence.Count - 1);
+            }
+            while (workingKnock.SurfaceNameSequence.Count < count)
+            {
+                workingKnock.SurfaceNameSequence.Add("Any Surface");
+            }
+            while (workingKnock.SurfaceNameSequence.Count > count)
+            {
+                workingKnock.SurfaceNameSequence.RemoveAt(workingKnock.SurfaceNameSequence.Count - 1);
+            }
+        }
+
+        void RefreshPerKnockSurfacePanel()
+        {
+            perKnockSurfacePanel.Children.Clear();
+            int count = Math.Clamp(workingKnock.KnockCount, 1, 6);
+            SyncSequenceLengths(count);
+
+            for (int i = 0; i < count; i++)
+            {
+                int idx = i;
+                var beatCombo = new ComboBox
+                {
+                    Header = $"Knock #{idx + 1}",
+                    HorizontalAlignment = HorizontalAlignment.Stretch
+                };
+
+                var anyItem = new ComboBoxItem { Content = "Any Surface", Tag = "" };
+                beatCombo.Items.Add(anyItem);
+                ComboBoxItem selected = anyItem;
+                string? targetId = workingKnock.SurfaceProfileSequence[idx];
+
+                foreach (var surf in App.Engine.Profile.Settings.KnockSurfaces)
+                {
+                    var item = new ComboBoxItem { Content = surf.Name, Tag = surf.Id };
+                    beatCombo.Items.Add(item);
+                    if (!string.IsNullOrEmpty(targetId) && string.Equals(surf.Id, targetId, StringComparison.Ordinal))
+                    {
+                        selected = item;
+                    }
+                }
+                beatCombo.SelectedItem = selected;
+
+                beatCombo.SelectionChanged += (_, _) =>
+                {
+                    if (beatCombo.SelectedItem is ComboBoxItem sel)
+                    {
+                        string id = sel.Tag?.ToString() ?? "";
+                        workingKnock.SurfaceProfileSequence[idx] = string.IsNullOrEmpty(id) ? null : id;
+                        var surf = App.Engine.Profile.Settings.KnockSurfaces.FirstOrDefault(s => s.Id == id);
+                        workingKnock.SurfaceNameSequence[idx] = surf?.Name ?? "Any Surface";
+                    }
+                };
+
+                perKnockSurfacePanel.Children.Add(beatCombo);
+            }
+        }
+
+        void UpdateMixSurfacesVisibility()
+        {
+            bool mix = mixSurfacesCheck.IsChecked == true;
+            knockSurfaceCombo.IsEnabled = !mix;
+            perKnockSurfacePanel.Visibility = mix ? Visibility.Visible : Visibility.Collapsed;
+            if (mix)
+            {
+                RefreshPerKnockSurfacePanel();
+            }
+        }
+
+        mixSurfacesCheck.Checked += (_, _) => UpdateMixSurfacesVisibility();
+        mixSurfacesCheck.Unchecked += (_, _) => UpdateMixSurfacesVisibility();
 
         void RefreshKnockSurfaceCombo(string? selectId = null)
         {
@@ -2458,6 +2586,7 @@ public sealed partial class RulesPage : Page
             knockSurfaceCombo.SelectedItem = toSelect;
         }
         RefreshKnockSurfaceCombo();
+        UpdateMixSurfacesVisibility();
 
         knockSurfaceCombo.SelectionChanged += (_, _) =>
         {
@@ -2658,6 +2787,10 @@ public sealed partial class RulesPage : Page
             if (!double.IsNaN(args.NewValue))
             {
                 workingKnock.KnockCount = Math.Clamp((int)args.NewValue, 1, 6);
+                if (mixSurfacesCheck.IsChecked == true)
+                {
+                    RefreshPerKnockSurfacePanel();
+                }
                 if (!isRecordingKnock) RenderKnockTimeline();
             }
         };
@@ -2721,8 +2854,40 @@ public sealed partial class RulesPage : Page
                     knockCountBox.Value = workingKnock.KnockCount;
                     workingKnock.RhythmRatios = KnockPatternMatcher.ComputeRhythmRatios(recordedKnocks);
                     useRhythmCheck.IsChecked = workingKnock.RhythmRatios.Count > 0;
+
+                    var surfaces = App.Engine.Profile.Settings.KnockSurfaces;
+                    var detectedPerKnock = recordedKnocks
+                        .Take(workingKnock.KnockCount)
+                        .Select(k => KnockSurfaceClassifier.Classify(k.Features, surfaces))
+                        .ToList();
+                    var distinctIds = detectedPerKnock
+                        .Where(r => r.Surface is not null)
+                        .Select(r => r.Surface!.Id)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToList();
+
+                    string comboSummary = "";
+                    if (distinctIds.Count > 1)
+                    {
+                        workingKnock.SurfaceProfileSequence = detectedPerKnock.Select(r => r.Surface?.Id).ToList();
+                        workingKnock.SurfaceNameSequence = detectedPerKnock.Select(r => r.Surface?.Name ?? "Any Surface").ToList();
+                        mixSurfacesCheck.IsChecked = true;
+                        RefreshPerKnockSurfacePanel();
+                        comboSummary = $" ({string.Join(" → ", workingKnock.SurfaceNameSequence)})";
+                    }
+                    else
+                    {
+                        workingKnock.SurfaceProfileSequence.Clear();
+                        workingKnock.SurfaceNameSequence.Clear();
+                        mixSurfacesCheck.IsChecked = false;
+                        if (distinctIds.Count == 1)
+                        {
+                            RefreshKnockSurfaceCombo(distinctIds[0]);
+                        }
+                    }
+
                     RenderKnockTimeline(recordedKnocks);
-                    knockStatusText.Text = $"Recorded {workingKnock.KnockCount}× knock" +
+                    knockStatusText.Text = $"Recorded {workingKnock.KnockCount}× knock{comboSummary}" +
                         (workingKnock.RhythmRatios.Count > 0 ? $" (cadence {string.Join(":", workingKnock.RhythmRatios)})" : "") + ".";
                 }
                 else
@@ -2769,6 +2934,8 @@ public sealed partial class RulesPage : Page
         knockTriggerPanel.Children.Add(knockTimelineBorder);
         knockTriggerPanel.Children.Add(knockStatusText);
         knockTriggerPanel.Children.Add(knockTopRow);
+        knockTriggerPanel.Children.Add(mixSurfacesCheck);
+        knockTriggerPanel.Children.Add(perKnockSurfacePanel);
         knockTriggerPanel.Children.Add(recordKnockBtn);
         knockTriggerPanel.Children.Add(useRhythmCheck);
 
@@ -3488,6 +3655,17 @@ public sealed partial class RulesPage : Page
                 if (useRhythmCheck.IsChecked != true)
                 {
                     workingKnock.RhythmRatios.Clear();
+                }
+                if (mixSurfacesCheck.IsChecked == true)
+                {
+                    SyncSequenceLengths(workingKnock.KnockCount);
+                    workingKnock.SurfaceProfileId = null;
+                    workingKnock.SurfaceName = string.Join(" → ", workingKnock.SurfaceNameSequence);
+                }
+                else
+                {
+                    workingKnock.SurfaceProfileSequence.Clear();
+                    workingKnock.SurfaceNameSequence.Clear();
                 }
                 rule.KnockPattern = workingKnock;
                 rule.KeyboardChord = null;

@@ -127,6 +127,9 @@ public sealed partial class TrayPopupWindow : Window
 
         EventDot.Fill = (masterOn && s.EnableSystemEvents) ? EmeraldDot : MutedDot;
         EventCheck.Visibility = s.EnableSystemEvents ? Visibility.Visible : Visibility.Collapsed;
+
+        CatLockDot.Fill = (masterOn && s.CatLock.Enabled) ? new SolidColorBrush(Color.FromArgb(255, 236, 72, 153)) : MutedDot;
+        CatLockCheck.Visibility = s.CatLock.Enabled ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void ToggleMaster_Click(object sender, RoutedEventArgs e)
@@ -162,6 +165,19 @@ public sealed partial class TrayPopupWindow : Window
         App.Engine.Profile.Settings.EnableSystemEvents = !App.Engine.Profile.Settings.EnableSystemEvents;
         App.Engine.SaveProfile();
         RefreshState();
+    }
+
+    private void ToggleCatLock_Click(object sender, RoutedEventArgs e)
+    {
+        App.Engine.Profile.Settings.CatLock.Enabled = !App.Engine.Profile.Settings.CatLock.Enabled;
+        App.Engine.SaveProfile();
+        RefreshState();
+    }
+
+    private void ManualCatLock_Click(object sender, RoutedEventArgs e)
+    {
+        AppWindow.Hide();
+        App.Engine.CatLock.TriggerManualLock("Manual lock from system tray.");
     }
 
     private void GoGlobal_Click(object sender, RoutedEventArgs e)

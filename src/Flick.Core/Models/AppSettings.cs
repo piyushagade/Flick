@@ -83,6 +83,9 @@ public sealed class AppSettings
     public double SneakFadeWidth { get; set; } = 0.18;
     public SneakPillPosition SneakPillPosition { get; set; } = SneakPillPosition.Bottom;
     public SneakPillStyle SneakPillStyle { get; set; } = SneakPillStyle.DarkGlass;
+
+    // Cat Lock (Secure) protection
+    public CatLockSettings CatLock { get; set; } = new();
 }
 
 /// <summary>
@@ -95,5 +98,6 @@ public sealed class FlickProfile
     public List<GestureDefinition> Gestures { get; set; } = [];
     public List<GestureRule> Rules { get; set; } = [];
     public List<TextExpansionRule> TextExpansions { get; set; } = [];
+    public List<CatAttackRecord> CatAttackHistory { get; set; } = [];
     public AppSettings Settings { get; set; } = new();
 }

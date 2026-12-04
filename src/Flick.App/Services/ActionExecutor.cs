@@ -278,6 +278,50 @@ public sealed class ActionExecutor
             case "desktopright":
                 SendHotkey("Ctrl+Win+Right");
                 break;
+            case "newdesktop":
+                SendHotkey("Ctrl+Win+D");
+                break;
+            case "closedesktop":
+                SendHotkey("Ctrl+Win+F4");
+                break;
+            case "movetonextdesktop":
+                DisplayDesktopService.MoveWindowToAdjacentDesktop(targetWindow, +1, follow: false);
+                break;
+            case "movetoprevdesktop":
+                DisplayDesktopService.MoveWindowToAdjacentDesktop(targetWindow, -1, follow: false);
+                break;
+            case "moveandfollownextdesktop":
+                DisplayDesktopService.MoveWindowToAdjacentDesktop(targetWindow, +1, follow: true);
+                break;
+            case "moveandfollowprevdesktop":
+                DisplayDesktopService.MoveWindowToAdjacentDesktop(targetWindow, -1, follow: true);
+                break;
+            case "movetonextmonitor":
+                DisplayDesktopService.MoveWindowToAdjacentMonitor(targetWindow, +1);
+                break;
+            case "movetoprevmonitor":
+                DisplayDesktopService.MoveWindowToAdjacentMonitor(targetWindow, -1);
+                break;
+            case "movetoprimarymonitor":
+                DisplayDesktopService.MoveWindowToPrimaryMonitor(targetWindow);
+                break;
+            case "maximizetonextmonitor":
+            case "maximizenextmonitor":
+                DisplayDesktopService.MoveWindowToAdjacentMonitor(targetWindow, +1, maximizeAfter: true);
+                break;
+            case "maximizetoprevmonitor":
+            case "maximizeprevmonitor":
+                DisplayDesktopService.MoveWindowToAdjacentMonitor(targetWindow, -1, maximizeAfter: true);
+                break;
+            case "centeronmonitor":
+                DisplayDesktopService.CenterWindowOnMonitor(targetWindow);
+                break;
+            case "movecursornextmonitor":
+                DisplayDesktopService.MoveCursorToAdjacentMonitor(+1);
+                break;
+            case "movecursorprevmonitor":
+                DisplayDesktopService.MoveCursorToAdjacentMonitor(-1);
+                break;
         }
     }
 

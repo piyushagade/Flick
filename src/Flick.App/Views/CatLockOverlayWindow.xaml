@@ -1,0 +1,193 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Flick.App.Views.CatLockOverlayWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Flick — Cat Lock">
+
+    <Grid x:Name="RootGrid">
+        <!-- Fullscreen Lock Layer -->
+        <Grid x:Name="FullLockLayer" Visibility="Visible">
+            <!-- Theme Background -->
+            <Border x:Name="ThemeBackdrop" Background="#120824" />
+
+            <!-- Animated Theme Canvas (Matrix / Cyberpunk Grid / Space Starfield) -->
+            <Canvas x:Name="EffectCanvas" IsHitTestVisible="False" />
+
+            <!-- Synthwave / Lofi Ambient Glows -->
+            <Ellipse
+                x:Name="GlowCirclePrimary"
+                Width="420" Height="420"
+                HorizontalAlignment="Left" VerticalAlignment="Top"
+                Margin="-120,-120,0,0"
+                Fill="#28EC4899"
+                IsHitTestVisible="False" />
+            <Ellipse
+                x:Name="GlowCircleSecondary"
+                Width="460" Height="460"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Margin="0,0,-140,-140"
+                Fill="#2406B6D4"
+                IsHitTestVisible="False" />
+
+            <!-- Laser Pointer Dot (Laser Theme) -->
+            <Canvas x:Name="LaserCanvas" IsHitTestVisible="False" Visibility="Collapsed">
+                <Ellipse
+                    x:Name="LaserDot"
+                    Width="22" Height="22"
+                    Fill="#FFEF4444"
+                    Stroke="#AAFFFFFF"
+                    StrokeThickness="2" />
+            </Canvas>
+
+            <!-- Center Lock Card -->
+            <Border
+                HorizontalAlignment="Center"
+                VerticalAlignment="Center"
+                Width="520"
+                CornerRadius="20"
+                Padding="32,28"
+                Background="#CC161224"
+                BorderBrush="#44FFFFFF"
+                BorderThickness="1">
+                <StackPanel Spacing="16" HorizontalAlignment="Center">
+                    <!-- Sleeping Cat Mascot -->
+                    <Grid HorizontalAlignment="Center">
+                        <Image
+                            Source="ms-appx:///Assets/cat_sleeping.png"
+                            Width="136"
+                            Height="136"
+                            Stretch="Uniform" />
+                        <TextBlock
+                            x:Name="SleepingZzzText"
+                            Text="Z z z"
+                            FontSize="16"
+                            FontWeight="Bold"
+                            Foreground="#C4B5FD"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="0,4,-12,0" />
+                    </Grid>
+
+                    <!-- Title & Subtitle -->
+                    <StackPanel Spacing="6" HorizontalAlignment="Center">
+                        <TextBlock
+                            x:Name="LockTitleText"
+                            Text="🐾 CAT MODE ACTIVE 🐾"
+                            FontSize="24"
+                            FontWeight="Bold"
+                            Foreground="White"
+                            HorizontalAlignment="Center"
+                            TextAlignment="Center" />
+                        <TextBlock
+                            x:Name="LockSubtitleText"
+                            Text="All keyboard inputs are currently paused to protect your work."
+                            FontSize="13.5"
+                            Foreground="#CBD5E1"
+                            HorizontalAlignment="Center"
+                            TextAlignment="Center"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <!-- Visual Unlock Hint -->
+                    <StackPanel Spacing="8" HorizontalAlignment="Center" Margin="0,4,0,0">
+                        <TextBlock
+                            x:Name="UnlockHintPrefix"
+                            Text="Type word sequence:"
+                            FontSize="12.5"
+                            Foreground="#94A3B8"
+                            HorizontalAlignment="Center" />
+                        <StackPanel
+                            x:Name="UnlockTilesPanel"
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Auto-Unlock Countdown -->
+                    <Grid
+                        x:Name="CountdownContainer"
+                        HorizontalAlignment="Center"
+                        Width="64"
+                        Height="64"
+                        Margin="0,2,0,0">
+                        <ProgressRing
+                            x:Name="CountdownRing"
+                            IsIndeterminate="False"
+                            Minimum="0"
+                            Maximum="100"
+                            Value="100"
+                            Width="60"
+                            Height="60"
+                            Foreground="#38BDF8" />
+                        <TextBlock
+                            x:Name="CountdownText"
+                            Text="10s"
+                            FontSize="14"
+                            FontWeight="SemiBold"
+                            Foreground="White"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- Floating Blocked Key Bubbles Arena -->
+                    <Canvas
+                        x:Name="BubbleArena"
+                        Width="440"
+                        Height="80"
+                        Clip="{x:Null}"
+                        IsHitTestVisible="False" />
+
+                    <!-- Blocked Keys Counter & Emergency Unlock -->
+                    <Grid ColumnSpacing="12" HorizontalAlignment="Center">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock
+                            x:Name="BlockedCountText"
+                            Grid.Column="0"
+                            Text="Mashed keys blocked: 0"
+                            FontSize="12.5"
+                            Foreground="#94A3B8"
+                            VerticalAlignment="Center" />
+                        <Button
+                            Grid.Column="1"
+                            Content="Unlock"
+                            Padding="10,4"
+                            FontSize="12"
+                            Click="ManualUnlock_Click" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Cinema Mode Top-Center Pill -->
+        <Border
+            x:Name="CinemaPillLayer"
+            Visibility="Collapsed"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            CornerRadius="24"
+            Padding="20,10"
+            Background="#DD14141E"
+            BorderBrush="#55FFFFFF"
+            BorderThickness="1">
+            <StackPanel Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                <TextBlock
+                    Text="🎬 Cinema Lock Active"
+                    FontSize="14"
+                    FontWeight="SemiBold"
+                    Foreground="White"
+                    VerticalAlignment="Center" />
+                <Border Width="1" Height="16" Background="#44FFFFFF" />
+                <TextBlock
+                    x:Name="CinemaUnlockHintText"
+                    Text="Type &quot;cat&quot; to unlock"
+                    FontSize="13"
+                    Foreground="#CBD5E1"
+                    VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

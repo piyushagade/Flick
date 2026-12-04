@@ -1,0 +1,391 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="Flick.App.Views.CatLockPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:loc="using:Flick.App.Localization">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="18" Padding="0,0,14,20">
+            <!-- Header + Quick Actions -->
+            <StackPanel Spacing="12">
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Spacing="2">
+                        <TextBlock Text="Cat Lock" loc:Localize.Key="CatLock.Title" Style="{StaticResource TitleTextBlockStyle}" />
+                        <TextBlock Text="Lock out keys and input automatically when a cat steps on your keyboard." loc:Localize.Key="CatLock.Subtitle" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="CatLockEnabledToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" Toggled="SettingChanged" />
+                </Grid>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="🐾 Simulate Cat Step" Style="{StaticResource AccentButtonStyle}" Click="SimulateCatStep_Click" />
+                    <Button Content="🎬 Cinema Mode" Click="CinemaMode_Click" />
+                    <Button Content="🧹 Cleaner Mode" Click="CleanerMode_Click" />
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Live Telemetry & Typing Sandbox -->
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16">
+                <StackPanel Spacing="14">
+                    <Grid>
+                        <TextBlock Text="Live Telemetry &amp; Typing Sandbox" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <Border HorizontalAlignment="Right" CornerRadius="10" Padding="10,3" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                            <TextBlock x:Name="StatusBadgeText" Text="Monitoring Keyboard" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                        </Border>
+                    </Grid>
+
+                    <Grid ColumnSpacing="14">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Keys Pressed Simultaneously" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
+                                    <TextBlock x:Name="HeldKeysValText" Text="0" FontSize="24" FontWeight="Bold" />
+                                    <TextBlock x:Name="HeldKeysMaxText" Text="/ 4 max" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                </StackPanel>
+                                <ProgressBar x:Name="HeldKeysProgress" Minimum="0" Maximum="100" Value="0" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Column="1" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="14,12">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="Keypresses in Window" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Bottom">
+                                    <TextBlock x:Name="ClusterSpeedValText" Text="0" FontSize="24" FontWeight="Bold" />
+                                    <TextBlock x:Name="ClusterSpeedMaxText" Text="/ 5 in 200ms" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                                </StackPanel>
+                                <ProgressBar x:Name="ClusterSpeedProgress" Minimum="0" Maximum="100" Value="0" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <TextBox
+                        x:Name="TypingSandboxBox"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                        Height="76"
+                        PlaceholderText="Start typing here... Try mashing several keys at once or typing rapidly to test Cat Lock." />
+
+                    <Grid ColumnSpacing="10">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid Grid.Row="0" Margin="0,2,0,4">
+                            <TextBlock Text="Activity Log" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button Content="Clear Logs" HorizontalAlignment="Right" Padding="8,2" FontSize="12" Click="ClearLogs_Click" />
+                        </Grid>
+                        <Border Grid.Row="1" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" MaxHeight="110">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="ActivityLogList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding DisplayText}" FontFamily="Consolas" FontSize="11.5" Foreground="{Binding Brush}" Margin="0,1" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Attack Analytics -->
+            <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="10" Padding="18,16">
+                <StackPanel Spacing="12">
+                    <Grid>
+                        <TextBlock Text="Attack Analytics" Style="{StaticResource BodyStrongTextBlockStyle}" VerticalAlignment="Center" />
+                        <Button Content="Clear History" HorizontalAlignment="Right" Padding="8,3" FontSize="12" Click="ClearHistory_Click" />
+                    </Grid>
+
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Blocked Attacks" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="StatTotalAttacksText" Text="0" FontSize="22" FontWeight="Bold" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="1" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Keys Prevented" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="StatTotalKeysText" Text="0" FontSize="22" FontWeight="Bold" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="2" Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Avg Duration" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <TextBlock x:Name="StatAvgDurationText" Text="0s" FontSize="22" FontWeight="Bold" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <TextBlock x:Name="HistoryEmptyText" Text="No attacks logged yet! You are safe... for now." Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    <ItemsControl x:Name="AttackHistoryList">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{ThemeResource LayerFillColorAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,2">
+                                    <Grid ColumnSpacing="10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" Spacing="2">
+                                            <TextBlock Text="{Binding Reason}" Style="{StaticResource BodyStrongTextBlockStyle}" FontSize="13" />
+                                            <TextBlock Text="{Binding TimeSummary}" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding KeysText}" Style="{StaticResource CaptionTextBlockStyle}" VerticalAlignment="Center" />
+                                        <Border Grid.Column="2" CornerRadius="10" Padding="8,3" Background="{ThemeResource SubtleFillColorSecondaryBrush}" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding SeverityLabel}" Style="{StaticResource CaptionTextBlockStyle}" FontWeight="SemiBold" />
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- Cat Detection Settings -->
+            <StackPanel Spacing="8">
+                <TextBlock Text="Cat Detection Settings" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                    <StackPanel>
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Simultaneous Keys Limit" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Triggers Cat Mode if this many keys are held down at the same time" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Slider x:Name="HeldKeysSlider" Minimum="2" Maximum="10" StepFrequency="1" Width="160" ValueChanged="Slider_ValueChanged" />
+                                <TextBlock x:Name="HeldKeysLabel" Text="4 keys" Width="56" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <StackPanel Padding="16,12" Spacing="10">
+                            <Grid ColumnSpacing="14">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Spacing="2">
+                                    <TextBlock Text="Rapid Typing Cluster" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                    <TextBlock Text="Triggers Cat Mode if multiple distinct keys are pressed in rapid succession" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ClusterToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" Toggled="SettingChanged" />
+                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <NumberBox x:Name="ClusterCountBox" Minimum="2" Maximum="20" SpinButtonPlacementMode="Inline" Width="110" ValueChanged="NumberBox_ValueChanged" />
+                                <TextBlock Text="keys in" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                                <NumberBox x:Name="ClusterTimeBox" Minimum="50" Maximum="1000" SmallChange="50" SpinButtonPlacementMode="Inline" Width="120" ValueChanged="NumberBox_ValueChanged" />
+                                <TextBlock Text="ms window" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Unlock Conditions -->
+            <StackPanel Spacing="8">
+                <TextBlock Text="Unlock Conditions" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                    <StackPanel>
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Unlock Method" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Choose how to exit Cat Mode manually" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ComboBox x:Name="UnlockMethodCombo" Grid.Column="1" Width="210" SelectionChanged="Combo_SelectionChanged">
+                                <ComboBoxItem Content="Type a Word Sequence" Tag="Sequence" />
+                                <ComboBoxItem Content="Shortcut Combination" Tag="Shortcut" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid x:Name="SequenceRow" Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Word Sequence" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Type these letters in order anywhere during the lock screen" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <TextBox x:Name="UnlockSequenceBox" Grid.Column="1" Width="180" PlaceholderText="cat" TextChanged="UnlockSequenceBox_TextChanged" />
+                        </Grid>
+
+                        <Grid x:Name="ShortcutRow" Padding="16,12" ColumnSpacing="14" Visibility="Collapsed">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Shortcut Combination" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Press this key combination to unlock Cat Mode" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Border CornerRadius="6" Padding="12,6" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                                    <TextBlock x:Name="ShortcutDisplayText" Text="Ctrl + Shift + U" FontWeight="SemiBold" />
+                                </Border>
+                                <Button Content="Record Shortcut" Click="RecordShortcut_Click" />
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Auto-Unlock Timeout" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Automatically unlocks after a period of keyboard inactivity" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <Slider x:Name="AutoTimeoutSlider" Minimum="5" Maximum="60" StepFrequency="5" Width="140" ValueChanged="Slider_ValueChanged" />
+                                <TextBlock x:Name="AutoTimeoutLabel" Text="10s" Width="38" VerticalAlignment="Center" />
+                                <ToggleSwitch x:Name="TimeoutToggle" OnContent="" OffContent="" MinWidth="0" Toggled="SettingChanged" />
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <!-- Lock Screen & Audio -->
+            <StackPanel Spacing="8">
+                <TextBlock Text="Lock Screen &amp; Audio" Style="{StaticResource BodyStrongTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <Border Background="{ThemeResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8">
+                    <StackPanel>
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Lock Screen Theme" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Visual style for the lock overlay (Cinema Mode is transparent &amp; click-through)" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ComboBox x:Name="LockThemeCombo" Grid.Column="1" Width="240" SelectionChanged="Combo_SelectionChanged">
+                                <ComboBoxItem Content="Cozy Synthwave" Tag="Synthwave" />
+                                <ComboBoxItem Content="Matrix Hacker Cat" Tag="Matrix" />
+                                <ComboBoxItem Content="Laser Pointer Chase" Tag="Laser" />
+                                <ComboBoxItem Content="Cyberpunk Neon Grid" Tag="Cyberpunk" />
+                                <ComboBoxItem Content="Space Nyan Starfield" Tag="Space" />
+                                <ComboBoxItem Content="Chilled Lo-Fi Cafe" Tag="Lofi" />
+                                <ComboBoxItem Content="Cinema Mode (Transparent / DRM Safe)" Tag="Cinema" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="System-Wide Fullscreen Block" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Makes the lock overlay fullscreen and always-on-top" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SystemLockToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Toggled="SettingChanged" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0" Spacing="2">
+                                <TextBlock Text="Playful Sounds" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Synthesizes meow, chime, tap, hiss, and ambient purr sounds" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SoundToggle" Grid.Column="1" OnContent="" OffContent="" MinWidth="0" Toggled="SettingChanged" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <StackPanel x:Name="VolumeSlidersPanel" Padding="16,12" Spacing="10">
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Meow (Trigger) Volume" VerticalAlignment="Center" />
+                                <Slider x:Name="MeowVolSlider" Grid.Column="1" Minimum="0" Maximum="100" ValueChanged="Slider_ValueChanged" />
+                                <TextBlock x:Name="MeowVolLabel" Grid.Column="2" Text="80%" VerticalAlignment="Center" />
+                                <Button Grid.Column="3" Content="Test" Padding="8,2" FontSize="12" Click="TestMeow_Click" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Chime (Unlock) Volume" VerticalAlignment="Center" />
+                                <Slider x:Name="ChimeVolSlider" Grid.Column="1" Minimum="0" Maximum="100" ValueChanged="Slider_ValueChanged" />
+                                <TextBlock x:Name="ChimeVolLabel" Grid.Column="2" Text="80%" VerticalAlignment="Center" />
+                                <Button Grid.Column="3" Content="Test" Padding="8,2" FontSize="12" Click="TestChime_Click" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Blocked Keys Volume" VerticalAlignment="Center" />
+                                <Slider x:Name="TapVolSlider" Grid.Column="1" Minimum="0" Maximum="100" ValueChanged="Slider_ValueChanged" />
+                                <TextBlock x:Name="TapVolLabel" Grid.Column="2" Text="80%" VerticalAlignment="Center" />
+                                <Button Grid.Column="3" Content="Test" Padding="8,2" FontSize="12" Click="TestTap_Click" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="170" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="46" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="Purr (Ambient) Volume" VerticalAlignment="Center" />
+                                <Slider x:Name="PurrVolSlider" Grid.Column="1" Minimum="0" Maximum="100" ValueChanged="Slider_ValueChanged" />
+                                <TextBlock x:Name="PurrVolLabel" Grid.Column="2" Text="50%" VerticalAlignment="Center" />
+                                <Button Grid.Column="3" Content="Test" Padding="8,2" FontSize="12" Click="TestPurr_Click" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

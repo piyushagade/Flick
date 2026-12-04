@@ -57,6 +57,7 @@ public sealed partial class HomePage : Page
         ChordQuickToggle.IsOn = s.EnableKeyboardChords;
         KnockQuickToggle.IsOn = s.EnableKnockDetection;
         EventQuickToggle.IsOn = s.EnableSystemEvents;
+        CatLockQuickToggle.IsOn = s.CatLock.Enabled;
         _suppressToggle = false;
 
         StatusTitleText.Text = s.IsEnabled ? L.T("Home.EngineActive") : L.T("Home.EnginePaused");
@@ -82,11 +83,13 @@ public sealed partial class HomePage : Page
         ChordQuickToggle.IsEnabled = active;
         KnockQuickToggle.IsEnabled = active;
         EventQuickToggle.IsEnabled = active;
+        CatLockQuickToggle.IsEnabled = active;
 
         bool tpOn = active && s.EnableTouchpadGestures;
         bool chordOn = active && s.EnableKeyboardChords;
         bool knockOn = active && s.EnableKnockDetection;
         bool eventOn = active && s.EnableSystemEvents;
+        bool catLockOn = active && s.CatLock.Enabled;
 
         TouchpadBadge.Background = tpOn ? ActiveTintBrush : MutedBadgeBrush;
         TouchpadIcon.Foreground = tpOn ? ActiveIconBrush : MutedIconBrush;
@@ -96,6 +99,8 @@ public sealed partial class HomePage : Page
         KnockIcon.Foreground = knockOn ? ActiveIconBrush : MutedIconBrush;
         EventBadge.Background = eventOn ? ActiveTintBrush : MutedBadgeBrush;
         EventIcon.Foreground = eventOn ? ActiveIconBrush : MutedIconBrush;
+        CatLockBadge.Background = catLockOn ? ActiveTintBrush : MutedBadgeBrush;
+        CatLockIcon.Foreground = catLockOn ? ActiveIconBrush : MutedIconBrush;
 
         RefreshConflicts(profile);
         RefreshMicWarning(profile);
@@ -304,6 +309,7 @@ public sealed partial class HomePage : Page
         s.EnableKeyboardChords = ChordQuickToggle.IsOn;
         s.EnableKnockDetection = KnockQuickToggle.IsOn;
         s.EnableSystemEvents = EventQuickToggle.IsOn;
+        s.CatLock.Enabled = CatLockQuickToggle.IsOn;
         App.Engine.SaveProfile();
     }
 }

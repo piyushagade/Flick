@@ -152,4 +152,104 @@ public sealed class KnockDetectionTests
         Assert.Equal("Touchpad Rhythm", match.Rule.Name);
         Assert.Equal("Touchpad", match.SurfaceName);
     }
+
+    [Fact]
+    public void PatternMatcher_SingleSurfaceRule_ToleratesOneMisclassifiedKnock()
+    {
+        const int sr = 48000;
+        var lid = new KnockSurfaceProfile
+        {
+            Id = "lid",
+            Name = "Laptop Lid",
+            SampleFeatures = [KnockFeatureExtractor.Extract(SynthesizeKnock(sr, 680, 1280, 38), sr)]
+        };
+        var touchpad = new KnockSurfaceProfile
+        {
+            Id = "pad",
+            Name = "Touchpad",
+            SampleFeatures = [KnockFeatureExtractor.Extract(SynthesizeKnock(sr, 2900, 4700, 145), sr)]
+        };
+
+        var rule = new GestureRule
+        {
+            Name = "Mute Lid",
+            TriggerType = TriggerType.KnockPattern,
+            KnockPattern = new KnockPatternDefinition
+            {
+                KnockCount = 5,
+                SurfaceProfileId = "lid",
+                SurfaceName = "Laptop Lid"
+            }
+        };
+
+        var lidFeat = KnockFeatureExtractor.Extract(SynthesizeKnock(sr, 690, 1300, 39), sr);
+        var padFeat = KnockFeatureExtractor.Extract(SynthesizeKnock(sr, 2850, 4650, 140), sr);
+
+        var matcher = new KnockPatternMatcher();
+        matcher.AddKnock(new KnockOnsetEvent(100, lidFeat, 0.5f));
+        matcher.AddKnock(new KnockOnsetEvent(250, lidFeat, 0.5f));
+        matcher.AddKnock(new KnockOnsetEvent(400, padFeat, 0.5f)); // 1 misclassified as touchpad
+        matcher.AddKnock(new KnockOnsetEvent(550, lidFeat, 0.5f));
+        matcher.AddKnock(new KnockOnsetEvent(700, lidFeat, 0.5f));
+
+        var match = matcher.TryFinalizeIfExpired(1300, 450, [rule], [lid, touchpad], "notepad", null);
+        Assert.NotNull(match);
+        Assert.Equal("Mute Lid", match.Rule.Name);
+        Assert.Equal("Laptop Lid", match.SurfaceName);
+    }
+
+    [Fact]
+    public void PatternMatcher_MixedSurfaceSequence_MatchesExactOrderAndRejectsWrongOrder()
+    {
+        const int sr = 48000;
+        var desk = new KnockSurfaceProfile
+        {
+            Id = "desk",
+            Name = "Desk",
+            SampleFeatures = [KnockFeatureExtractor.Extract(SynthesizeKnock(sr, 160, 275, 58), sr)]
+        };
+        var lid = new KnockSurfaceProfile
+        {
+            Id = "lid",
+            Name = "Laptop Lid",
+            SampleFeatures = [KnockFeatureExtractor.Extract(SynthesizeKnock(sr, 680, 1280, 38), sr)]
+        };
+
+        var comboRule = new GestureRule
+        {
+            Name = "Desk-Desk-Lid Combo",
+            TriggerType = TriggerType.KnockPattern,
+            KnockPattern = new KnockPatternDefinition
+            {
+                KnockCount = 3,
+                SurfaceProfileSequence = ["desk", "desk", "lid"],
+                SurfaceNameSequence = ["Desk", "Desk", "Laptop Lid"]
+            }
+        };
+
+        Assert.Equal("Triple Knock • Desk → Desk → Laptop Lid", KnockPatternMatcher.FormatPattern(comboRule.KnockPattern));
+
+        var deskFeat = KnockFeatureExtractor.Extract(SynthesizeKnock(sr, 165, 280, 60), sr);
+        var lidFeat = KnockFeatureExtractor.Extract(SynthesizeKnock(sr, 690, 1300, 39), sr);
+
+        // Matching order: Desk, Desk, Lid
+        var matcher = new KnockPatternMatcher();
+        matcher.AddKnock(new KnockOnsetEvent(100, deskFeat, 0.5f));
+        matcher.AddKnock(new KnockOnsetEvent(250, deskFeat, 0.5f));
+        matcher.AddKnock(new KnockOnsetEvent(420, lidFeat, 0.5f));
+
+        var match = matcher.TryFinalizeIfExpired(1000, 450, [comboRule], [desk, lid], "notepad", null);
+        Assert.NotNull(match);
+        Assert.Equal("Desk-Desk-Lid Combo", match.Rule.Name);
+        Assert.Equal("Desk → Desk → Laptop Lid", match.SurfaceName);
+
+        // Wrong order: Desk, Lid, Desk
+        matcher.Reset();
+        matcher.AddKnock(new KnockOnsetEvent(100, deskFeat, 0.5f));
+        matcher.AddKnock(new KnockOnsetEvent(250, lidFeat, 0.5f));
+        matcher.AddKnock(new KnockOnsetEvent(420, deskFeat, 0.5f));
+
+        var noMatch = matcher.TryFinalizeIfExpired(1000, 450, [comboRule], [desk, lid], "notepad", null);
+        Assert.Null(noMatch);
+    }
 }

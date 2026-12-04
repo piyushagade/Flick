@@ -276,5 +276,11 @@
   "Tray.AllGesturesActive": "All Gestures (Active)",
   "Tray.ActivateFlick": "Activate Flick",
   "Tray.OpenFlick": "Open Flick",
-  "Tray.ExitFlick": "Exit Flick"
+  "Tray.ExitFlick": "Exit Flick",
+  "Tray.CatLock": "Cat Lock Protection",
+  "Tray.LockNow": "Lock Keyboard Now",
+  "Nav.CatLock": "Cat Lock",
+  "CatLock.Title": "Cat Lock",
+  "CatLock.Subtitle": "Lock out keys and input automatically when a cat steps on your keyboard.",
+  "Home.CatLockTitle": "Cat Lock Protection"
 }

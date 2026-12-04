@@ -46,6 +46,7 @@ public sealed class GestureEngineService : IDisposable
     private readonly SneakOrbOverlay _sneakOverlay = new();
     private readonly HotCornerService _hotCorners;
     private readonly ClosedHistoryService _closedHistory;
+    private readonly CatLockService _catLock;
     private ClosedHistoryPickerWindow? _closedPicker;
     private DispatcherQueue? _uiDispatcher;
     private bool _isRecording;
@@ -57,6 +58,9 @@ public sealed class GestureEngineService : IDisposable
     public FlickProfile Profile { get; private set; }
     public ObservableCollection<GestureActivityItem> RecentActivity { get; } = [];
     public ClosedHistoryService ClosedHistory => _closedHistory;
+    public CatLockService CatLock => _catLock;
+    public void SetCatLockShortcutRecorder(Func<int, bool, ChordModifiers, bool>? interceptor)
+        => _keyboardHook.RecordKeyInterceptor = interceptor;
     public bool IsTouchpadDetected => _touchpadHook.IsTouchpadDetected;
     public bool IsRecording => _isRecording;
 
@@ -116,6 +120,9 @@ public sealed class GestureEngineService : IDisposable
         _keyboardHook.ChordMatched += OnChordMatched;
         _keyboardHook.TextExpansionMatched += OnTextExpansionMatched;
 
+        _catLock = new CatLockService(() => Profile, SaveProfile);
+        _keyboardHook.CatLockKeyInterceptor = _catLock.HandleKeyEvent;
+
         _knockAudio.ShouldIgnoreCurrentWindow = ShouldIgnoreCurrent;
         _knockAudio.GetRules = () => Profile.Rules;
         _knockAudio.GetSurfaces = () => Profile.Settings.KnockSurfaces;
@@ -136,6 +143,7 @@ public sealed class GestureEngineService : IDisposable
         _systemEvents.Start();
         _closedHistory.PurgeBlacklisted();
         _closedHistory.Start();
+        _catLock.Start(uiDispatcher);
     }
 
     private void HandleReopenClosed(string payload)
@@ -270,6 +278,11 @@ public sealed class GestureEngineService : IDisposable
 
     private bool ShouldIgnoreCurrent()
     {
+        if (_catLock.IsLocked)
+        {
+            return true;
+        }
+
         var app = _foreground.GetForegroundApp();
         if (RuleMatcher.IsProcessIgnored(app.ProcessName, Profile.Settings.IgnoredProcesses))
         {
@@ -1019,6 +1032,7 @@ public sealed class GestureEngineService : IDisposable
         _overlay.Dispose();
         _sneakOverlay.Dispose();
         _closedHistory.Dispose();
+        _catLock.Dispose();
         _closedPicker?.Close();
     }
 }

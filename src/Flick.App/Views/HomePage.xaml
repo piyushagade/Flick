@@ -232,6 +232,25 @@
                     </StackPanel>
                     <ToggleSwitch x:Name="EventQuickToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Toggled="TriggerQuickToggle_Toggled" />
                 </Grid>
+
+                <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                <!-- Cat Lock -->
+                <Grid ColumnSpacing="14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="CatLockBadge" Grid.Column="0" Width="38" Height="38" CornerRadius="9" Background="{ThemeResource SubtleFillColorSecondaryBrush}">
+                        <FontIcon x:Name="CatLockIcon" Glyph="&#xE72E;" FontSize="17" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                        <TextBlock Text="Cat Lock Protection" loc:Localize.Key="Home.CatLockTitle" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                        <TextBlock x:Name="CatLockSubText" Text="Locks out keys and input when a cat jumps on the keyboard" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                    </StackPanel>
+                    <ToggleSwitch x:Name="CatLockQuickToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" HorizontalAlignment="Right" Toggled="TriggerQuickToggle_Toggled" />
+                </Grid>
             </StackPanel>
         </Border>
     </Grid>

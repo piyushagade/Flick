@@ -40,4 +40,15 @@ public sealed class KnockPatternDefinition
     /// Display name of the surface (e.g. "Touchpad", "Laptop Lid", "Desk", or "Any Surface").
     /// </summary>
     public string SurfaceName { get; set; } = "Any Surface";
+
+    /// <summary>
+    /// Optional per-knock surface profile IDs for mixed-surface combos (e.g. ["desk", "desk", "lid"]).
+    /// A null or empty entry matches any surface for that knock. When empty, <see cref="SurfaceProfileId"/> applies to the whole sequence.
+    /// </summary>
+    public List<string?> SurfaceProfileSequence { get; set; } = [];
+
+    /// <summary>
+    /// Optional display names corresponding to <see cref="SurfaceProfileSequence"/>.
+    /// </summary>
+    public List<string> SurfaceNameSequence { get; set; } = [];
 }

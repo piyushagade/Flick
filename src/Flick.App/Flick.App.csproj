@@ -21,6 +21,7 @@
   <ItemGroup>
     <Content Include="Assets\flick.ico" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Assets\flick.png" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Assets\cat_sleeping.png" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

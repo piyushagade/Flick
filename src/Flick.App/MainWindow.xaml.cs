@@ -511,6 +511,7 @@ public sealed partial class MainWindow : Window
         {
             "rules" => typeof(RulesPage),
             "corners" => typeof(CornersPage),
+            "catlock" => typeof(CatLockPage),
             "settings" => typeof(SettingsPage),
             "whatsnew" => typeof(WhatsNewPage),
             "about" => typeof(AboutPage),
@@ -529,6 +530,7 @@ public sealed partial class MainWindow : Window
 
         NavDashboardBtn.Background = _activePageTag == "home" ? activeBrush : transparent;
         NavCornersBtn.Background = _activePageTag == "corners" ? activeBrush : transparent;
+        NavCatLockBtn.Background = _activePageTag == "catlock" ? activeBrush : transparent;
         NavSettingsBtn.Background = _activePageTag == "settings" ? activeBrush : transparent;
         NavWhatsNewBtn.Background = _activePageTag == "whatsnew" ? activeBrush : transparent;
         NavAboutBtn.Background = _activePageTag == "about" ? activeBrush : transparent;

@@ -4,9 +4,12 @@ using Flick.Core.Knock;
 using Flick.Core.Localization;
 using Flick.Core.Models;
 using Flick.Core.Storage;
+using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 
 namespace Flick.App.Views;
 
@@ -144,7 +147,7 @@ public sealed partial class SettingsPage : Page
         TestSurfaceBtn.Content = L.T("Settings.TestDetectionBtn");
     }
 
-    private void CalibrateSurfaceBtn_Click(object sender, RoutedEventArgs e)
+    private async void CalibrateSurfaceBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_isCalibrating)
         {
@@ -157,25 +160,184 @@ public sealed partial class SettingsPage : Page
             ? L.T("Settings.CustomSurface")
             : CalSurfaceNameCombo.Text.Trim();
 
+        await ShowCalibrationDialogAsync(surfName, append: false);
+    }
+
+    private async void AddSurfaceSamples_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string id) return;
+        var surf = App.Engine.Profile.Settings.KnockSurfaces.FirstOrDefault(s => s.Id == id);
+        if (surf is null) return;
+
+        CalSurfaceNameCombo.Text = surf.Name;
+        await ShowCalibrationDialogAsync(surf.Name, append: true);
+    }
+
+    private async void CalibrateSurfaceItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn || btn.Tag is not string id) return;
+        var surf = App.Engine.Profile.Settings.KnockSurfaces.FirstOrDefault(s => s.Id == id);
+        if (surf is null) return;
+
+        CalSurfaceNameCombo.Text = surf.Name;
+        await ShowCalibrationDialogAsync(surf.Name, append: false);
+    }
+
+    private async Task ShowCalibrationDialogAsync(string surfName, bool append)
+    {
         StopKnockCapture();
         _isCalibrating = true;
         _calSamples.Clear();
-        CalibrateSurfaceBtn.Content = L.T("Common.Cancel");
         CalStatusText.Text = L.T("Settings.CalStatusRecording", surfName, 0);
+
+        var accentBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        var secondaryBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var cardBg = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+        var borderBrush = (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"];
+
+        var subtitle = new TextBlock
+        {
+            Text = append
+                ? $"Knock 5 more times on \"{surfName}\" (try varying spot or force slightly)."
+                : $"Knock 5 times on \"{surfName}\" at a steady pace.",
+            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
+            Foreground = secondaryBrush,
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        var dotsGrid = new Grid { ColumnSpacing = 12, HorizontalAlignment = HorizontalAlignment.Center };
+        var dotBorders = new Border[5];
+        var dotLabels = new TextBlock[5];
+        var dotChecks = new FontIcon[5];
+
+        for (int i = 0; i < 5; i++)
+        {
+            dotsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var label = new TextBlock
+            {
+                Text = $"{i + 1}",
+                FontSize = 13,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Foreground = secondaryBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var check = new FontIcon
+            {
+                Glyph = "\uE73E",
+                FontSize = 14,
+                Foreground = new SolidColorBrush(Colors.White),
+                Visibility = Visibility.Collapsed,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+
+            var inner = new Grid();
+            inner.Children.Add(label);
+            inner.Children.Add(check);
+
+            var circle = new Border
+            {
+                Width = 40,
+                Height = 40,
+                CornerRadius = new CornerRadius(20),
+                BorderBrush = borderBrush,
+                BorderThickness = new Thickness(2),
+                Background = new SolidColorBrush(Colors.Transparent),
+                Child = inner
+            };
+
+            Grid.SetColumn(circle, i);
+            dotsGrid.Children.Add(circle);
+            dotBorders[i] = circle;
+            dotLabels[i] = label;
+            dotChecks[i] = check;
+        }
+
+        var progressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 5,
+            Value = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        var counterText = new TextBlock
+        {
+            Text = "0 of 5 knocks captured",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = secondaryBrush,
+            HorizontalAlignment = HorizontalAlignment.Center
+        };
+
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(18, 16, 18, 16),
+            Background = cardBg,
+            BorderBrush = borderBrush,
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Spacing = 14,
+                Children = { dotsGrid, progressBar, counterText }
+            }
+        };
+
+        var root = new StackPanel
+        {
+            Width = 380,
+            Spacing = 14,
+            Children = { subtitle, card }
+        };
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = append ? $"Add 5 Samples • {surfName}" : $"Calibrate • {surfName}",
+            Content = root,
+            CloseButtonText = L.T("Common.Cancel")
+        };
+
+        bool completed = false;
+        dialog.Closed += (_, _) =>
+        {
+            if (!completed)
+            {
+                StopKnockCapture();
+                CalStatusText.Text = L.T("Settings.CalStatusCancelled");
+            }
+        };
 
         App.Engine.BeginKnockRecording(ev =>
         {
             _calSamples.Add(ev.Features);
             int count = _calSamples.Count;
-            DispatcherQueue.TryEnqueue(() =>
+            DispatcherQueue.TryEnqueue(async () =>
             {
                 if (!_isCalibrating) return;
+
+                int clamped = Math.Clamp(count, 0, 5);
+                progressBar.Value = clamped;
+                for (int i = 0; i < clamped; i++)
+                {
+                    dotBorders[i].Background = accentBrush;
+                    dotBorders[i].BorderBrush = accentBrush;
+                    dotLabels[i].Visibility = Visibility.Collapsed;
+                    dotChecks[i].Visibility = Visibility.Visible;
+                }
+
                 if (count < 5)
                 {
+                    counterText.Text = $"{count} of 5 knocks captured";
                     CalStatusText.Text = L.T("Settings.CalStatusRecording", surfName, count);
                     return;
                 }
 
+                completed = true;
                 StopKnockCapture();
                 var surfaces = App.Engine.Profile.Settings.KnockSurfaces;
                 var existing = surfaces.FirstOrDefault(s => string.Equals(s.Name, surfName, StringComparison.OrdinalIgnoreCase));
@@ -184,15 +346,30 @@ public sealed partial class SettingsPage : Page
                     existing = new KnockSurfaceProfile { Name = surfName };
                     surfaces.Add(existing);
                 }
-                existing.SampleFeatures = [.. _calSamples];
+
+                if (append)
+                {
+                    existing.SampleFeatures.AddRange(_calSamples);
+                }
+                else
+                {
+                    existing.SampleFeatures = [.. _calSamples];
+                }
+
                 App.Engine.SaveProfile();
                 RefreshSurfacesList();
                 CalStatusText.Text = L.T("Settings.CalStatusDone", surfName);
+                counterText.Text = "5 of 5 knocks captured — Saved!";
+
+                await Task.Delay(550);
+                dialog.Hide();
             });
         });
+
+        await dialog.ShowAsync();
     }
 
-    private void TestSurfaceBtn_Click(object sender, RoutedEventArgs e)
+    private async void TestSurfaceBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_isTestingSurface)
         {
@@ -207,10 +384,110 @@ public sealed partial class SettingsPage : Page
             return;
         }
 
+        await ShowTestDetectionDialogAsync();
+    }
+
+    private async Task ShowTestDetectionDialogAsync()
+    {
         StopKnockCapture();
         _isTestingSurface = true;
-        TestSurfaceBtn.Content = L.T("Settings.StopTestBtn");
         CalStatusText.Text = L.T("Settings.CalStatusListening");
+
+        var accentBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+        var secondaryBrush = (Brush)Application.Current.Resources["TextFillColorSecondaryBrush"];
+        var cardBg = (Brush)Application.Current.Resources["SubtleFillColorSecondaryBrush"];
+        var borderBrush = (Brush)Application.Current.Resources["ControlStrokeColorDefaultBrush"];
+
+        var subtitle = new TextBlock
+        {
+            Text = "Knock on any calibrated surface to see live classification.",
+            Style = (Style)Application.Current.Resources["BodyTextBlockStyle"],
+            Foreground = secondaryBrush,
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        var micIcon = new FontIcon
+        {
+            Glyph = "\uE720",
+            FontSize = 22,
+            Foreground = accentBrush,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var detectedTitle = new TextBlock
+        {
+            Text = "Listening…",
+            Style = (Style)Application.Current.Resources["TitleTextBlockStyle"],
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        var titleRow = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            Children = { micIcon, detectedTitle }
+        };
+
+        var confidenceText = new TextBlock
+        {
+            Text = "Waiting for a knock",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = secondaryBrush
+        };
+
+        var confidenceBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = 0,
+            HorizontalAlignment = HorizontalAlignment.Stretch
+        };
+
+        var heroCard = new Border
+        {
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(16, 14, 16, 14),
+            Background = cardBg,
+            BorderBrush = borderBrush,
+            BorderThickness = new Thickness(1),
+            Child = new StackPanel
+            {
+                Spacing = 10,
+                Children = { titleRow, confidenceBar, confidenceText }
+            }
+        };
+
+        var historyHeader = new TextBlock
+        {
+            Text = "Recent knocks",
+            Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"],
+            Foreground = secondaryBrush,
+            Visibility = Visibility.Collapsed
+        };
+
+        var historyPanel = new StackPanel { Spacing = 4 };
+
+        var root = new StackPanel
+        {
+            Width = 380,
+            Spacing = 12,
+            Children = { subtitle, heroCard, historyHeader, historyPanel }
+        };
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = "Test Knock Detection",
+            Content = root,
+            CloseButtonText = L.T("Settings.StopTestBtn")
+        };
+
+        dialog.Closed += (_, _) =>
+        {
+            StopKnockCapture();
+            CalStatusText.Text = L.T("Settings.CalStatusTestStopped");
+        };
 
         App.Engine.BeginKnockRecording(ev =>
         {
@@ -218,11 +495,46 @@ public sealed partial class SettingsPage : Page
             DispatcherQueue.TryEnqueue(() =>
             {
                 if (!_isTestingSurface) return;
+
+                string name = res.Surface?.Name ?? "Unrecognized";
+                double pct = Math.Round(res.Confidence * 100.0);
+                detectedTitle.Text = name;
+                confidenceBar.Value = pct;
+                confidenceText.Text = res.Surface is not null
+                    ? $"Confidence: {res.Confidence:P0}"
+                    : $"Below threshold ({res.Confidence:P0})";
+
                 CalStatusText.Text = res.Surface is not null
                     ? L.T("Settings.CalStatusDetected", res.Surface.Name, $"{res.Confidence:P0}")
                     : L.T("Settings.CalStatusUnrecognized", $"{res.Confidence:P0}");
+
+                historyHeader.Visibility = Visibility.Visible;
+                var row = new Grid();
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var rowName = new TextBlock { Text = name, Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"] };
+                var rowConf = new TextBlock { Text = $"{res.Confidence:P0}", Style = (Style)Application.Current.Resources["CaptionTextBlockStyle"], Foreground = secondaryBrush };
+                Grid.SetColumn(rowName, 0);
+                Grid.SetColumn(rowConf, 1);
+                row.Children.Add(rowName);
+                row.Children.Add(rowConf);
+
+                historyPanel.Children.Insert(0, new Border
+                {
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(10, 5, 10, 5),
+                    Background = cardBg,
+                    Child = row
+                });
+                while (historyPanel.Children.Count > 5)
+                {
+                    historyPanel.Children.RemoveAt(historyPanel.Children.Count - 1);
+                }
             });
         });
+
+        await dialog.ShowAsync();
     }
 
     private void DeleteSurface_Click(object sender, RoutedEventArgs e)

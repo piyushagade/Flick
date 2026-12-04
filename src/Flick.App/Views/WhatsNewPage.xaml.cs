@@ -18,9 +18,18 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.9.0",
+                "Cat Lock, Multi-Display & Virtual Desktop Actions",
+                Visibility.Visible,
+                [
+                    "Added Cat Lock: detects keyboard walks, suppresses stray keystrokes system-wide, plays playful audio feedback, and tracks attack analytics with a dedicated lock overlay.",
+                    "Added multi-display window/cursor movement and virtual desktop window placement actions.",
+                    "Improved Knock Pattern matching and updated localization across all 8 languages."
+                ]),
+            new(
                 "v1.8.2",
                 "Multi-Monitor Fullscreen & Under-Cursor Targeting Fixes",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Fixed Auto-Pause on Fullscreen false positives for maximized desktop windows on secondary monitors without a taskbar.",
                     "Improved Window Under Cursor targeting so touchpad gestures and live HUD previews accurately resolve the window beneath the cursor."

@@ -102,6 +102,12 @@
                             <TextBlock Text="Corners" loc:Localize.Key="Nav.Corners" FontSize="13.5" />
                         </StackPanel>
                     </Button>
+                    <Button x:Name="NavCatLockBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,6" CornerRadius="6" Background="Transparent" BorderThickness="0" Tag="catlock" Click="FooterNav_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <FontIcon Glyph="&#xE72E;" FontSize="14" />
+                            <TextBlock Text="Cat Lock" loc:Localize.Key="Nav.CatLock" FontSize="13.5" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="NavSettingsBtn" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="10,6" CornerRadius="6" Background="Transparent" BorderThickness="0" Tag="settings" Click="FooterNav_Click">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <FontIcon Glyph="&#xE713;" FontSize="14" />

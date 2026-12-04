@@ -42,6 +42,11 @@ public sealed class KeyboardChordHook : IDisposable
     /// </summary>
     public Func<int, bool, ChordModifiers, bool>? RecordKeyInterceptor { get; set; }
 
+    /// <summary>
+    /// Optional Cat Lock interceptor: (vkCode, isKeyDown) => true to swallow key system-wide.
+    /// </summary>
+    public Func<int, bool, bool>? CatLockKeyInterceptor { get; set; }
+
     public event Action<GestureRule, ForegroundAppInfo>? ChordMatched;
     public event Action<string>? SequencePending;
     public event Action<TextExpansionRule, TextExpansionMatchResult, ForegroundAppInfo>? TextExpansionMatched;
@@ -138,6 +143,12 @@ public sealed class KeyboardChordHook : IDisposable
                     return 1;
                 }
                 return NativeMethods.CallNextHookEx(_hookHandle, nCode, wParam, lParam);
+            }
+
+            var catLock = CatLockKeyInterceptor;
+            if (catLock is not null && catLock(vk, isKeyDown))
+            {
+                return 1;
             }
 
             if ((IsEnabled || IsTextExpansionEnabled) && ShouldIgnoreCurrentWindow?.Invoke() != true)
