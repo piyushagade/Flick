@@ -363,7 +363,20 @@ public sealed class GestureEngineService : IDisposable
         int fingerCount,
         IReadOnlyList<IReadOnlyList<GesturePoint>>? fingerPaths = null)
     {
-        var foreground = _foreground.GetForegroundApp();
+        ForegroundAppInfo foreground;
+        if (Profile.Settings.WindowTarget != GlobalWindowTargetMode.ActiveWindow &&
+            NativeMethods.GetCursorPos(out var cursorPtForTarget))
+        {
+            foreground = _foreground.GetWindowAtPoint(cursorPtForTarget.X, cursorPtForTarget.Y);
+            if (foreground.WindowHandle == 0)
+            {
+                foreground = _foreground.GetForegroundApp();
+            }
+        }
+        else
+        {
+            foreground = _foreground.GetForegroundApp();
+        }
         var mods = ForegroundWindowService.GetActiveModifiers();
         var ranked = _recognizer.RecognizeRanked(
             points,
@@ -692,12 +705,13 @@ public sealed class GestureEngineService : IDisposable
         try
         {
             nint targetHandle = defaultWindowHandle;
+            bool isPointerGesture = isMouseGesture || rule.TriggerType == TriggerType.Gesture;
             bool useCursorWindow = rule.WindowTarget switch
             {
                 WindowTargetMode.ActiveWindow => false,
                 WindowTargetMode.WindowUnderCursor => true,
                 _ => Profile.Settings.WindowTarget == GlobalWindowTargetMode.WindowUnderCursorAlways ||
-                     (isMouseGesture && Profile.Settings.WindowTarget == GlobalWindowTargetMode.WindowUnderCursorForMouse)
+                     (isPointerGesture && Profile.Settings.WindowTarget == GlobalWindowTargetMode.WindowUnderCursorForMouse)
             };
 
             if (useCursorWindow)
@@ -808,7 +822,22 @@ public sealed class GestureEngineService : IDisposable
             return;
         }
 
-        var foreground = _foreground.GetForegroundApp();
+        GesturePoint? cursorPointForTarget = null;
+        ForegroundAppInfo foreground;
+        if (Profile.Settings.WindowTarget != GlobalWindowTargetMode.ActiveWindow &&
+            NativeMethods.GetCursorPos(out var cursorPtForTarget))
+        {
+            cursorPointForTarget = new GesturePoint(cursorPtForTarget.X, cursorPtForTarget.Y);
+            foreground = _foreground.GetWindowAtPoint(cursorPtForTarget.X, cursorPtForTarget.Y);
+            if (foreground.WindowHandle == 0)
+            {
+                foreground = _foreground.GetForegroundApp();
+            }
+        }
+        else
+        {
+            foreground = _foreground.GetForegroundApp();
+        }
         var mods = ForegroundWindowService.GetActiveModifiers();
         GestureDefinition? matchedGesture = null;
         double score = 1.0;
@@ -864,6 +893,7 @@ public sealed class GestureEngineService : IDisposable
             tpResult.FingerCount,
             mods,
             out string? overriddenId,
+            cursorPoint: cursorPointForTarget,
             fingerSpread: tpResult.MedianFingerSpread);
 
         if (overriddenId is not null)

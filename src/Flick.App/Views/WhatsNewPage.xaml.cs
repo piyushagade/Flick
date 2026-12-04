@@ -18,9 +18,17 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.8.2",
+                "Multi-Monitor Fullscreen & Under-Cursor Targeting Fixes",
+                Visibility.Visible,
+                [
+                    "Fixed Auto-Pause on Fullscreen false positives for maximized desktop windows on secondary monitors without a taskbar.",
+                    "Improved Window Under Cursor targeting so touchpad gestures and live HUD previews accurately resolve the window beneath the cursor."
+                ]),
+            new(
                 "v1.8.1",
                 "Startup Minimized & Sneak Multi-Monitor Polish",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Fixed --minimized startup so Flick launches cleanly in the system tray without flashing or prematurely maximizing, while restoring maximized state when opened.",
                     "Improved Sneak Window Portal reliability across monitor/resolution changes with dynamic virtual-screen buffer sizing and topmost layered-window fallback."

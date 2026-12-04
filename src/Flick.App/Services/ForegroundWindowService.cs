@@ -39,6 +39,14 @@ public sealed class ForegroundWindowService
             return false;
         }
 
+        // A normal maximized desktop window (with a titlebar/caption) on a monitor without a taskbar
+        // has GetWindowRect >= rcMonitor due to invisible resize borders; do not treat it as fullscreen.
+        if (NativeMethods.IsZoomed(app.WindowHandle) &&
+            (NativeMethods.GetWindowLongPtr(app.WindowHandle, NativeMethods.GWL_STYLE) & NativeMethods.WS_CAPTION) == NativeMethods.WS_CAPTION)
+        {
+            return false;
+        }
+
         if (!NativeMethods.GetWindowRect(app.WindowHandle, out var rect))
         {
             return false;
