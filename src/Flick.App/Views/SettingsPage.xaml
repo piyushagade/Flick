@@ -152,6 +152,34 @@
                             </StackPanel>
                             <ToggleSwitch x:Name="GroupWindowsByAppToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" Toggled="SettingChanged" />
                         </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Grid.Column="0" Glyph="&#xE945;" FontSize="18" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Enable Task Switcher Animations" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Animate card transitions and in-place group fan-outs" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="TaskSwitcherAnimationsToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" Toggled="SettingChanged" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <StackPanel Padding="16,12" Spacing="6">
+                            <TextBlock Text="App Search Aliases (one per line: process = alias1, alias2)" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                            <TextBox
+                                x:Name="TaskSwitcherAliasesBox"
+                                AcceptsReturn="True"
+                                MinHeight="68"
+                                PlaceholderText="msedge = browser, web&#x0a;Antigravity = gemini, ai&#x0a;olk = mail, email"
+                                LostFocus="TaskSwitcherAliasesBox_LostFocus" />
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -702,6 +730,22 @@
                                 <ComboBoxItem Content="Accent Tint" loc:Localize.Key="Settings.SneakPillAccent" Tag="Accent" />
                                 <ComboBoxItem Content="Minimal Text" loc:Localize.Key="Settings.SneakPillMinimal" Tag="Minimal" />
                             </ComboBox>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Grid.Column="0" Glyph="&#xE72E;" FontSize="18" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Hide from Screen Sharing &amp; Recording" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Exclude the Sneak orb from Zoom, Teams, OBS, and screen captures" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SneakHideFromCaptureToggle" Grid.Column="2" OnContent="" OffContent="" MinWidth="0" Toggled="SettingChanged" />
                         </Grid>
                     </StackPanel>
                 </Border>

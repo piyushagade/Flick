@@ -73,7 +73,7 @@ public sealed class GestureEngineService : IDisposable
         _store = store ?? new ProfileStore();
         Profile = _store.Load();
 
-        _executor.ToggleSneakHandler = showAll => _sneakOverlay.Toggle(showAll);
+        _executor.ToggleSneakHandler = (showAll, hideOverride) => _sneakOverlay.Toggle(showAll, hideOverride);
         _closedHistory = new ClosedHistoryService(
             getIgnoredProcesses: () => Profile.Settings.IgnoredProcesses,
             getBlacklist: () => Profile.Settings.ClosedHistoryBlacklist);
@@ -85,6 +85,7 @@ public sealed class GestureEngineService : IDisposable
         _keyboardHook.ShouldReplaceWinTab = () => Profile.Settings.IsEnabled && !_isRecording && Profile.Settings.TaskSwitcher.ReplaceWinTab;
         _keyboardHook.TaskSwitcherShortcutTriggered = HandleTaskSwitcherShortcut;
         _keyboardHook.AltTabReleased = HandleAltTabReleased;
+        _keyboardHook.AltTildeTriggered = HandleAltTildeTriggered;
 
         _hotCorners = new HotCornerService(
             canTrigger: () => Profile.Settings.IsEnabled && !_isRecording && !ShouldIgnoreCurrent(),
@@ -237,15 +238,8 @@ public sealed class GestureEngineService : IDisposable
         bool currentMonitorOnly = string.Equals(payload?.Trim(), "CurrentMonitor", StringComparison.OrdinalIgnoreCase);
         _uiDispatcher?.TryEnqueue(() =>
         {
-            if (_taskSwitcherWindow is null)
-            {
-                _taskSwitcherWindow = new TaskSwitcherWindow(
-                    Profile.Settings.TaskSwitcher,
-                    _closedHistory,
-                    () => _store.Save(Profile));
-                _taskSwitcherHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_taskSwitcherWindow);
-            }
-            _taskSwitcherWindow.ShowCentered(currentMonitorOnly);
+            RecreateTaskSwitcherWindowIfHidden();
+            _taskSwitcherWindow!.ShowCentered(currentMonitorOnly);
         });
     }
 
@@ -253,24 +247,35 @@ public sealed class GestureEngineService : IDisposable
     {
         _uiDispatcher?.TryEnqueue(() =>
         {
-            if (_taskSwitcherWindow is null)
-            {
-                _taskSwitcherWindow = new TaskSwitcherWindow(
-                    Profile.Settings.TaskSwitcher,
-                    _closedHistory,
-                    () => _store.Save(Profile));
-                _taskSwitcherHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_taskSwitcherWindow);
-            }
-
-            if (_taskSwitcherWindow.AppWindow.IsVisible)
+            if (_taskSwitcherWindow is not null && _taskSwitcherWindow.AppWindow.IsVisible)
             {
                 _taskSwitcherWindow.AdvanceSelection();
             }
             else
             {
-                _taskSwitcherWindow.ShowCentered(currentMonitorOnly: false, isAltTabMode: isAltTab);
+                RecreateTaskSwitcherWindowIfHidden();
+                _taskSwitcherWindow!.ShowCentered(currentMonitorOnly: false, isAltTabMode: isAltTab);
             }
         });
+    }
+
+    private void RecreateTaskSwitcherWindowIfHidden()
+    {
+        if (_taskSwitcherWindow is not null && !_taskSwitcherWindow.AppWindow.IsVisible)
+        {
+            _taskSwitcherWindow.Close();
+            _taskSwitcherWindow = null;
+            _taskSwitcherHwnd = 0;
+        }
+
+        if (_taskSwitcherWindow is null)
+        {
+            _taskSwitcherWindow = new TaskSwitcherWindow(
+                Profile.Settings.TaskSwitcher,
+                _closedHistory,
+                () => _store.Save(Profile));
+            _taskSwitcherHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_taskSwitcherWindow);
+        }
     }
 
     private void HandleAltTabReleased()
@@ -280,6 +285,17 @@ public sealed class GestureEngineService : IDisposable
             if (_taskSwitcherWindow is not null && _taskSwitcherWindow.AppWindow.IsVisible)
             {
                 _taskSwitcherWindow.ConfirmSelectionAndHide();
+            }
+        });
+    }
+
+    private void HandleAltTildeTriggered()
+    {
+        _uiDispatcher?.TryEnqueue(() =>
+        {
+            if (_taskSwitcherWindow is not null && _taskSwitcherWindow.AppWindow.IsVisible)
+            {
+                _taskSwitcherWindow.ExpandOrCycleSelectedGroup();
             }
         });
     }
@@ -372,7 +388,8 @@ public sealed class GestureEngineService : IDisposable
             Profile.Settings.SneakOpacity,
             Profile.Settings.SneakFadeWidth,
             (int)Profile.Settings.SneakPillPosition,
-            (int)Profile.Settings.SneakPillStyle);
+            (int)Profile.Settings.SneakPillStyle,
+            Profile.Settings.SneakHideFromCapture);
         _hotCorners.Configure(
             Profile.Settings.IsEnabled && !_isRecording && Profile.Settings.EnableHotCorners,
             Profile.Settings.HotCornerActions);

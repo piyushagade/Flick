@@ -18,9 +18,18 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.10.0",
+                "Custom Task Switcher & Enhanced Cat Lock Overlay",
+                Visibility.Visible,
+                [
+                    "Added a custom Windows 11 Task Switcher with live window previews, app stacking, filtering, and optional Alt+Tab / Win+Tab replacement.",
+                    "Redesigned the Cat Lock overlay and settings with richer visual feedback, customizable options, and smoother unlock controls.",
+                    "Improved Sneak Window Portal and gesture engine responsiveness."
+                ]),
+            new(
                 "v1.9.0",
                 "Cat Lock, Multi-Display & Virtual Desktop Actions",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Added Cat Lock: detects keyboard walks, suppresses stray keystrokes system-wide, plays playful audio feedback, and tracks attack analytics with a dedicated lock overlay.",
                     "Added multi-display window/cursor movement and virtual desktop window placement actions.",

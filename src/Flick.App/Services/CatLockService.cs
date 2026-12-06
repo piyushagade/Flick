@@ -33,7 +33,7 @@ public sealed class CatLockService : IDisposable
     private long _attackStartMs;
     private int _attackKeysBlocked;
     private bool _isCleanerMode;
-    private bool _isCinemaMode;
+    private volatile bool _isCinemaMode;
     private bool _disposed;
 
     public bool IsLocked { get { lock (_gate) return _detector.IsLocked; } }
@@ -123,6 +123,7 @@ public sealed class CatLockService : IDisposable
         if (result.LockTriggered)
         {
             bool cinema = result.IsCinemaMode || settings.Theme == CatLockTheme.Cinema;
+            _isCinemaMode = cinema;
             _uiDispatcher?.TryEnqueue(() => ActivateLockUI(result.TriggerReason ?? "Cat detected!", cinema, isCleaner: false));
             return result.SuppressKey;
         }
@@ -136,7 +137,7 @@ public sealed class CatLockService : IDisposable
         if (result.BlockedKeyName is { } keyName)
         {
             int count = Interlocked.Increment(ref _attackKeysBlocked);
-            if (settings.SoundEnabled)
+            if (settings.SoundEnabled && !_isCinemaMode)
             {
                 if (result.IsSpecialKey)
                 {
@@ -173,6 +174,7 @@ public sealed class CatLockService : IDisposable
             _detector.SetLocked(true);
         }
 
+        _isCinemaMode = effectiveCinema;
         _uiDispatcher?.TryEnqueue(() => ActivateLockUI(reason, effectiveCinema, isCleaner));
     }
 
@@ -197,7 +199,7 @@ public sealed class CatLockService : IDisposable
 
         try { SetThreadExecutionState(EsContinuous | EsDisplayRequired); } catch { }
 
-        if (settings.SoundEnabled)
+        if (settings.SoundEnabled && !isCinema)
         {
             _audio.PlayMeow(settings.MeowVolume);
             _audio.StartPurr(settings.PurrVolume);
@@ -218,7 +220,7 @@ public sealed class CatLockService : IDisposable
         var settings = profile.Settings.CatLock;
 
         _audio.StopPurr();
-        if (settings.SoundEnabled)
+        if (settings.SoundEnabled && !_isCinemaMode)
         {
             _audio.PlayChime(settings.ChimeVolume);
         }

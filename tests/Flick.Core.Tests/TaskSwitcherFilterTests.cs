@@ -84,4 +84,34 @@ public class TaskSwitcherFilterTests
 
         Assert.Equal(new nint[] { 1, 3, 2, 4 }, result.Select(w => w.Hwnd).ToArray());
     }
+
+    [Fact]
+    public void FilterAndRank_AppAliases_MatchesAndRanksAliasedProcess()
+    {
+        var aliases = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["msedge"] = "browser, web",
+            ["OUTLOOK"] = "mail, email"
+        };
+
+        var browserResult = TaskSwitcherFilter.FilterAndRank(
+            SampleWindows,
+            "browser",
+            currentMonitorOnly: false,
+            x => x,
+            appAliases: aliases);
+
+        Assert.Single(browserResult);
+        Assert.Equal((nint)3, browserResult[0].Hwnd);
+
+        var mailResult = TaskSwitcherFilter.FilterAndRank(
+            SampleWindows,
+            "email",
+            currentMonitorOnly: false,
+            x => x,
+            appAliases: aliases);
+
+        Assert.Single(mailResult);
+        Assert.Equal((nint)1, mailResult[0].Hwnd);
+    }
 }

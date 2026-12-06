@@ -18,6 +18,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
     private const uint WmSneakMove = SneakNativeMethods.WM_USER + 206;
     private const uint WmSneakFrameReady = SneakNativeMethods.WM_USER + 207;
     private const uint WmSneakTogglePark = SneakNativeMethods.WM_USER + 208;
+    private const uint WmSneakSetCaptureAffinity = SneakNativeMethods.WM_USER + 209;
 
     private const nuint TimerId = 1;
     private const uint TimerIntervalMs = 16; // ~60 fps fade & fallback refresh
@@ -80,6 +81,7 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
     private volatile int _pillPosition; // 0=Bottom, 1=Top, 2=InsideBottom, 3=Hidden
     private volatile int _pillStyle;    // 0=DarkGlass, 1=LightGlass, 2=Accent, 3=Minimal
     private volatile int _configuredDiameter = DefaultOrbDiameter;
+    private volatile bool _hideFromCapture;
 
     // Coalesced cursor & frame-ready flags
     private int _movePending;
@@ -136,7 +138,8 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         double opacity,
         double fadeWidth,
         int pillPosition,
-        int pillStyle)
+        int pillStyle,
+        bool hideFromCapture = false)
     {
         _borderMode = Math.Clamp(borderMode, 0, 4);
         _animateBorder = animateBorder;
@@ -152,10 +155,15 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         _fadeWidth = (float)Math.Clamp(fadeWidth, 0.05, 0.45);
         _pillPosition = Math.Clamp(pillPosition, 0, 3);
         _pillStyle = Math.Clamp(pillStyle, 0, 3);
+        _hideFromCapture = hideFromCapture;
 
-        if (_isActive && _hwnd != 0 && !_disposed)
+        if (_hwnd != 0 && !_disposed)
         {
-            SneakNativeMethods.PostMessage(_hwnd, WmSneakFrameReady, 0, 0);
+            SneakNativeMethods.PostMessage(_hwnd, WmSneakSetCaptureAffinity, hideFromCapture ? 1 : 0, 0);
+            if (_isActive)
+            {
+                SneakNativeMethods.PostMessage(_hwnd, WmSneakFrameReady, 0, 0);
+            }
         }
     }
 
@@ -191,10 +199,12 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
         _captureThread.Start();
     }
 
-    public void Toggle(bool showAllWindows = false)
+    public void Toggle(bool showAllWindows = false, bool? hideFromCaptureOverride = null)
     {
         if (_hwnd != 0 && !_disposed)
         {
+            bool effectiveHide = hideFromCaptureOverride ?? _hideFromCapture;
+            SneakNativeMethods.PostMessage(_hwnd, WmSneakSetCaptureAffinity, effectiveHide ? 1 : 0, 0);
             SneakNativeMethods.PostMessage(_hwnd, WmSneakToggle, showAllWindows ? 1 : 0, 0);
         }
     }
@@ -257,6 +267,8 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
             SneakNativeMethods.WS_POPUP,
             _virtX, _virtY, _virtW, _virtH,
             0, 0, hInstance, 0);
+
+        ApplyCaptureAffinity(_hideFromCapture);
 
         _screenDc = SneakNativeMethods.GetDC(0);
         InitVirtualOrbBuffer();
@@ -565,6 +577,10 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
                 {
                     TogglePark();
                 }
+                return 0;
+
+            case WmSneakSetCaptureAffinity:
+                ApplyCaptureAffinity(wParam != 0);
                 return 0;
 
             case SneakNativeMethods.WM_TIMER when (nuint)wParam == TimerId:
@@ -1754,6 +1770,15 @@ public sealed unsafe class SneakOrbOverlay : IDisposable
 
         _cursorHidden = false;
         SneakNativeMethods.SystemParametersInfo(SneakNativeMethods.SPI_SETCURSORS, 0, 0, 0);
+    }
+
+    private void ApplyCaptureAffinity(bool hideFromCapture)
+    {
+        if (_hwnd == 0) return;
+        uint affinity = hideFromCapture
+            ? SneakNativeMethods.WDA_EXCLUDEFROMCAPTURE
+            : SneakNativeMethods.WDA_NONE;
+        SneakNativeMethods.SetWindowDisplayAffinity(_hwnd, affinity);
     }
 
     private void OnProcessExit(object? sender, EventArgs e)

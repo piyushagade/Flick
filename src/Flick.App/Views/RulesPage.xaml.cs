@@ -1629,9 +1629,25 @@ public sealed partial class RulesPage : Page
             Header = "Sneak Overlay Layout",
             OnContent = "Show all behind windows as laid out",
             OffContent = "Single window (cycle with Tab / middle-click)",
-            IsOn = string.Equals(rule.ActionPayload, "SneakAll", StringComparison.OrdinalIgnoreCase),
+            IsOn = (rule.ActionPayload ?? string.Empty).Contains("SneakAll", StringComparison.OrdinalIgnoreCase),
             Visibility = Visibility.Collapsed
         };
+
+        var sneakCaptureCombo = new ComboBox
+        {
+            Header = "Screen Sharing & Recording",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Visibility = Visibility.Collapsed
+        };
+        sneakCaptureCombo.Items.Add(new ComboBoxItem { Content = "Use Global Setting (Default)", Tag = "Default" });
+        sneakCaptureCombo.Items.Add(new ComboBoxItem { Content = "Hide from Capture (Private)", Tag = "Private" });
+        sneakCaptureCombo.Items.Add(new ComboBoxItem { Content = "Show in Capture", Tag = "Visible" });
+        string initialPayloadStr = rule.ActionPayload ?? string.Empty;
+        sneakCaptureCombo.SelectedIndex = initialPayloadStr.Contains("Private", StringComparison.OrdinalIgnoreCase)
+            ? 1
+            : initialPayloadStr.Contains("Visible", StringComparison.OrdinalIgnoreCase)
+                ? 2
+                : 0;
 
         var micKnockWarningBar = new InfoBar
         {
@@ -1651,7 +1667,7 @@ public sealed partial class RulesPage : Page
             ActionPreset? matchedPreset = null;
             if (!string.IsNullOrEmpty(initialPayload))
             {
-                string lookupPayload = string.Equals(initialPayload, "SneakAll", StringComparison.OrdinalIgnoreCase)
+                string lookupPayload = initialPayload.StartsWith("Sneak", StringComparison.OrdinalIgnoreCase)
                     ? "Sneak"
                     : initialPayload;
                 matchedPreset = cat.Presets.FirstOrDefault(p =>
@@ -1686,6 +1702,7 @@ public sealed partial class RulesPage : Page
             bool isSneak = selectedCategory.PrimaryType == ActionType.WindowManagement &&
                            string.Equals(preset.Payload, "Sneak", StringComparison.OrdinalIgnoreCase);
             sneakShowAllToggle.Visibility = isSneak ? Visibility.Visible : Visibility.Collapsed;
+            sneakCaptureCombo.Visibility = isSneak ? Visibility.Visible : Visibility.Collapsed;
             bool isToggleMic = selectedCategory.PrimaryType == ActionType.SystemAction &&
                                string.Equals(preset.Payload, "ToggleMicrophone", StringComparison.OrdinalIgnoreCase);
             micKnockWarningBar.Visibility = isToggleMic ? Visibility.Visible : Visibility.Collapsed;
@@ -3034,6 +3051,7 @@ public sealed partial class RulesPage : Page
         step2Panel.Children.Add(categoryCombo);
         step2Panel.Children.Add(subcategoryCombo);
         step2Panel.Children.Add(sneakShowAllToggle);
+        step2Panel.Children.Add(sneakCaptureCombo);
         step2Panel.Children.Add(micKnockWarningBar);
         step2Panel.Children.Add(payloadRow);
 
@@ -3770,11 +3788,20 @@ public sealed partial class RulesPage : Page
             rule.ActionType = chosenPreset?.OverrideType ?? selectedCategory.PrimaryType;
             bool isSneakPreset = rule.ActionType == ActionType.WindowManagement &&
                                  string.Equals(chosenPreset?.Payload, "Sneak", StringComparison.OrdinalIgnoreCase);
-            rule.ActionPayload = isSneakPreset && sneakShowAllToggle.IsOn
-                ? "SneakAll"
-                : !string.IsNullOrEmpty(chosenPreset?.Payload)
+            if (isSneakPreset)
+            {
+                string baseSneak = sneakShowAllToggle.IsOn ? "SneakAll" : "Sneak";
+                string capTag = (sneakCaptureCombo.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "Default";
+                rule.ActionPayload = capTag is "Private" or "Visible"
+                    ? $"{baseSneak}|{capTag}"
+                    : baseSneak;
+            }
+            else
+            {
+                rule.ActionPayload = !string.IsNullOrEmpty(chosenPreset?.Payload)
                     ? chosenPreset.Payload
                     : (payloadBox.Text?.Trim() ?? string.Empty);
+            }
 
             return true;
         }

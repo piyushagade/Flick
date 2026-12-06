@@ -73,6 +73,8 @@ public sealed partial class SettingsPage : Page
         ReplaceAltTabToggle.IsOn = s.TaskSwitcher.ReplaceAltTab;
         ReplaceWinTabToggle.IsOn = s.TaskSwitcher.ReplaceWinTab;
         GroupWindowsByAppToggle.IsOn = s.TaskSwitcher.GroupByApp;
+        TaskSwitcherAnimationsToggle.IsOn = s.TaskSwitcher.EnableAnimations;
+        TaskSwitcherAliasesBox.Text = FormatAliasesText(s.TaskSwitcher.AppAliases);
 
         SelectComboByTag(TriggerButtonCombo, s.TriggerButton.ToString());
         SelectComboByTag(WindowTargetCombo, s.WindowTarget.ToString());
@@ -125,6 +127,7 @@ public sealed partial class SettingsPage : Page
         SneakFadeWidthLabel.Text = $"{s.SneakFadeWidth:P0}";
         SelectComboByTag(SneakPillPosCombo, s.SneakPillPosition.ToString());
         SelectComboByTag(SneakPillStyleCombo, s.SneakPillStyle.ToString());
+        SneakHideFromCaptureToggle.IsOn = s.SneakHideFromCapture;
 
         IgnoredAppsBox.Text = string.Join(", ", s.IgnoredProcesses);
         ClosedBlacklistBox.Text = string.Join(", ", s.ClosedHistoryBlacklist);
@@ -584,12 +587,15 @@ public sealed partial class SettingsPage : Page
         s.TaskSwitcher.ReplaceAltTab = ReplaceAltTabToggle.IsOn;
         s.TaskSwitcher.ReplaceWinTab = ReplaceWinTabToggle.IsOn;
         s.TaskSwitcher.GroupByApp = GroupWindowsByAppToggle.IsOn;
+        s.TaskSwitcher.EnableAnimations = TaskSwitcherAnimationsToggle.IsOn;
+        s.TaskSwitcher.AppAliases = ParseAliasesText(TaskSwitcherAliasesBox.Text);
         s.EnableTouchpadGestures = TouchpadToggle.IsOn;
         s.EnableKnockDetection = KnockToggle.IsOn;
         s.ShowTrailOverlay = ShowTrailToggle.IsOn;
         s.ShowActionHudPill = ShowHudPillToggle.IsOn;
         s.ShowRippleEffect = ShowRippleToggle.IsOn;
         s.SneakAnimateBorder = SneakAnimateBorderToggle.IsOn;
+        s.SneakHideFromCapture = SneakHideFromCaptureToggle.IsOn;
         App.Engine.SaveProfile();
     }
 
@@ -665,6 +671,38 @@ public sealed partial class SettingsPage : Page
         SneakFadeWidthLabel.Text = $"{s.SneakFadeWidth:P0}";
 
         App.Engine.SaveProfile();
+    }
+
+    private void TaskSwitcherAliasesBox_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.Engine.Profile.Settings.TaskSwitcher.AppAliases = ParseAliasesText(TaskSwitcherAliasesBox.Text);
+        App.Engine.SaveProfile();
+    }
+
+    private static string FormatAliasesText(Dictionary<string, string>? aliases)
+    {
+        if (aliases is null || aliases.Count == 0) return string.Empty;
+        return string.Join(Environment.NewLine, aliases.Select(kv => $"{kv.Key} = {kv.Value}"));
+    }
+
+    private static Dictionary<string, string> ParseAliasesText(string? text)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(text)) return map;
+
+        foreach (string rawLine in text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            int eq = rawLine.IndexOf('=');
+            if (eq <= 0) continue;
+            string proc = rawLine[..eq].Trim();
+            string aliases = rawLine[(eq + 1)..].Trim();
+            if (!string.IsNullOrEmpty(proc) && !string.IsNullOrEmpty(aliases))
+            {
+                map[proc] = aliases;
+            }
+        }
+        return map;
     }
 
     private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)

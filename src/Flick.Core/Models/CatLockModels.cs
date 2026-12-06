@@ -40,6 +40,7 @@ public sealed class CatLockSettings
     public bool TimeoutEnabled { get; set; } = true;
     public int AutoTimeoutSeconds { get; set; } = 10;
     public CatLockTheme Theme { get; set; } = CatLockTheme.Synthwave;
+    public int CinemaPillHideDelaySeconds { get; set; } = 3;
     public bool SystemLock { get; set; } = true;
     public bool SoundEnabled { get; set; } = true;
     public int MeowVolume { get; set; } = 80;

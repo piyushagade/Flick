@@ -28,7 +28,8 @@ public static class TaskSwitcherFilter
         bool currentMonitorOnly,
         Func<T, TaskSwitcherCandidate> selector,
         IReadOnlyCollection<string>? pinnedProcesses = null,
-        bool groupByApp = false)
+        bool groupByApp = false,
+        IReadOnlyDictionary<string, string>? appAliases = null)
     {
         IEnumerable<T> pool = currentMonitorOnly
             ? windows.Where(w => selector(w).IsCurrentMonitor)
@@ -48,9 +49,10 @@ public static class TaskSwitcherFilter
         foreach (var item in pool)
         {
             var candidate = selector(item);
+            string[] aliases = ResolveAliases(candidate.ProcessName, appAliases);
             int score = tokens.Length == 0
                 ? 1
-                : ScoreCandidate(candidate, tokens, trimmed);
+                : ScoreCandidate(candidate, tokens, trimmed, aliases);
 
             if (score > 0)
             {
@@ -108,7 +110,27 @@ public static class TaskSwitcherFilter
         return result;
     }
 
-    private static int ScoreCandidate(TaskSwitcherCandidate candidate, string[] tokens, string fullQuery)
+    private static string[] ResolveAliases(string processName, IReadOnlyDictionary<string, string>? appAliases)
+    {
+        if (appAliases is null || string.IsNullOrEmpty(processName))
+        {
+            return [];
+        }
+
+        if (!appAliases.TryGetValue(processName, out string? raw) || string.IsNullOrWhiteSpace(raw))
+        {
+            // Support case-insensitive lookup even if caller passed a case-sensitive dictionary.
+            raw = appAliases
+                .FirstOrDefault(kv => string.Equals(kv.Key, processName, StringComparison.OrdinalIgnoreCase))
+                .Value;
+        }
+
+        return string.IsNullOrWhiteSpace(raw)
+            ? []
+            : raw.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    }
+
+    private static int ScoreCandidate(TaskSwitcherCandidate candidate, string[] tokens, string fullQuery, string[] aliases)
     {
         string title = candidate.Title ?? string.Empty;
         string proc = candidate.ProcessName ?? string.Empty;
@@ -117,7 +139,8 @@ public static class TaskSwitcherFilter
         {
             bool inTitle = title.Contains(token, StringComparison.OrdinalIgnoreCase);
             bool inProc = proc.Contains(token, StringComparison.OrdinalIgnoreCase);
-            if (!inTitle && !inProc)
+            bool inAlias = aliases.Any(a => a.Contains(token, StringComparison.OrdinalIgnoreCase));
+            if (!inTitle && !inProc && !inAlias)
             {
                 return 0;
             }
@@ -131,6 +154,20 @@ public static class TaskSwitcherFilter
         else if (proc.StartsWith(fullQuery, StringComparison.OrdinalIgnoreCase))
         {
             score += 60;
+        }
+
+        foreach (string alias in aliases)
+        {
+            if (alias.Equals(fullQuery, StringComparison.OrdinalIgnoreCase))
+            {
+                score += 90;
+                break;
+            }
+            if (alias.StartsWith(fullQuery, StringComparison.OrdinalIgnoreCase))
+            {
+                score += 55;
+                break;
+            }
         }
 
         if (title.StartsWith(fullQuery, StringComparison.OrdinalIgnoreCase))

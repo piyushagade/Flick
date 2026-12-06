@@ -12,6 +12,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Graphics;
 using Windows.Storage;
@@ -52,6 +53,7 @@ public sealed partial class TaskSwitcherWindow : Window
     private static readonly SolidColorBrush UnselectedListRowBrush = new(Color.FromArgb(22, 24, 26, 34));
 
     private static readonly ConcurrentDictionary<string, ImageSource?> IconCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<nint, WriteableBitmap> ThumbnailCache = [];
 
     private readonly TaskSwitcherService _service = new();
     private readonly TaskSwitcherSettings _settings;
@@ -63,12 +65,12 @@ public sealed partial class TaskSwitcherWindow : Window
     private IReadOnlyList<TaskSwitcherWindowInfo> _displayedWindows = [];
     private readonly List<int> _displayedStackCounts = [];
     private readonly List<Button> _itemButtons = [];
-    private readonly Dictionary<nint, WriteableBitmap> _thumbnailCache = [];
     private CancellationTokenSource? _previewCts;
     private DesktopAcrylicController? _acrylicController;
     private SystemBackdropConfiguration? _backdropConfig;
 
     private bool _currentMonitorOnly;
+    private bool _isEditingAliases;
     private string? _expandedGroupProcess;
     private int _gridColumns = 4;
     private int _selectedIndex;
@@ -122,7 +124,7 @@ public sealed partial class TaskSwitcherWindow : Window
             {
                 _backdropConfig.IsInputActive = e.WindowActivationState != WindowActivationState.Deactivated;
             }
-            if (e.WindowActivationState == WindowActivationState.Deactivated)
+            if (e.WindowActivationState == WindowActivationState.Deactivated && !_isEditingAliases)
             {
                 CancelPreviews();
                 AppWindow.Hide();
@@ -185,12 +187,64 @@ public sealed partial class TaskSwitcherWindow : Window
         }
 
         nint hwnd = WindowNative.GetWindowHandle(this);
+        if (_settings.EnableAnimations)
+        {
+            PlayOpenAnimation();
+        }
+        else
+        {
+            RootBackdrop.Opacity = 1.0;
+        }
         AppWindow.Show();
         Activate();
-        NativeMethods.SetForegroundWindow(hwnd);
+        ForceForegroundAndTopmost(hwnd);
         if (!isAltTabMode)
         {
             SearchBox.Focus(FocusState.Programmatic);
+        }
+
+        // Re-assert HWND_TOPMOST after WinUI finishes its Show/Activate layout pass so the taskbar stays behind.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (AppWindow.IsVisible)
+            {
+                NativeMethods.SetWindowPos(
+                    hwnd,
+                    NativeMethods.HWND_TOPMOST,
+                    0, 0, 0, 0,
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+            }
+        });
+    }
+
+    private static void ForceForegroundAndTopmost(nint hwnd)
+    {
+        nint fgHwnd = NativeMethods.GetForegroundWindow();
+        uint fgThread = fgHwnd != 0 ? NativeMethods.GetWindowThreadProcessId(fgHwnd, out _) : 0;
+        uint curThread = NativeMethods.GetCurrentThreadId();
+        bool attached = false;
+
+        if (fgThread != 0 && fgThread != curThread)
+        {
+            attached = NativeMethods.AttachThreadInput(curThread, fgThread, true);
+        }
+
+        try
+        {
+            NativeMethods.SetWindowPos(
+                hwnd,
+                NativeMethods.HWND_TOPMOST,
+                0, 0, 0, 0,
+                NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_SHOWWINDOW);
+            NativeMethods.BringWindowToTop(hwnd);
+            NativeMethods.SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (attached)
+            {
+                NativeMethods.AttachThreadInput(curThread, fgThread, false);
+            }
         }
     }
 
@@ -213,6 +267,75 @@ public sealed partial class TaskSwitcherWindow : Window
 
         _selectedIndex = (_selectedIndex + 1) % _itemButtons.Count;
         UpdateSelectionVisuals();
+    }
+
+    public void ExpandOrCycleSelectedGroup()
+    {
+        if (!TryGetSelectedWindow(out var win))
+        {
+            return;
+        }
+
+        string proc = win.ProcessName;
+        int totalInGroup = _visibleWindows.Count(w =>
+            string.Equals(w.ProcessName, proc, StringComparison.OrdinalIgnoreCase));
+
+        if (totalInGroup <= 1)
+        {
+            return;
+        }
+
+        if (!string.Equals(_expandedGroupProcess, proc, StringComparison.OrdinalIgnoreCase))
+        {
+            _expandedGroupProcess = proc;
+            ApplyFilter();
+
+            // Keep selection on the first window of the newly fanned-out group.
+            for (int i = 0; i < _displayedWindows.Count; i++)
+            {
+                if (string.Equals(_displayedWindows[i].ProcessName, proc, StringComparison.OrdinalIgnoreCase))
+                {
+                    _selectedIndex = i;
+                    UpdateSelectionVisuals();
+                    break;
+                }
+            }
+            return;
+        }
+
+        // Already expanded: cycle within the windows of this app group.
+        var groupIndices = new List<int>();
+        for (int i = 0; i < _displayedWindows.Count; i++)
+        {
+            if (string.Equals(_displayedWindows[i].ProcessName, proc, StringComparison.OrdinalIgnoreCase))
+            {
+                groupIndices.Add(i);
+            }
+        }
+
+        if (groupIndices.Count > 1)
+        {
+            int pos = groupIndices.IndexOf(_selectedIndex);
+            _selectedIndex = groupIndices[(pos + 1) % groupIndices.Count];
+            UpdateSelectionVisuals();
+        }
+    }
+
+    private void PlayOpenAnimation()
+    {
+        RootBackdrop.Opacity = 0;
+        var anim = new DoubleAnimation
+        {
+            From = 0,
+            To = 1,
+            Duration = TimeSpan.FromMilliseconds(120),
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+        };
+        Storyboard.SetTarget(anim, RootBackdrop);
+        Storyboard.SetTargetProperty(anim, "Opacity");
+        var sb = new Storyboard();
+        sb.Children.Add(anim);
+        sb.Begin();
     }
 
     public void ConfirmSelectionAndHide()
@@ -259,11 +382,11 @@ public sealed partial class TaskSwitcherWindow : Window
 
         // Evict closed windows from thumbnail cache, but keep last-seen thumbnails for minimized windows.
         var openHwnds = new HashSet<nint>(_allWindows.Select(w => w.Hwnd));
-        foreach (nint cachedHwnd in _thumbnailCache.Keys.ToList())
+        foreach (nint cachedHwnd in ThumbnailCache.Keys.ToList())
         {
             if (!openHwnds.Contains(cachedHwnd))
             {
-                _thumbnailCache.Remove(cachedHwnd);
+                ThumbnailCache.Remove(cachedHwnd);
             }
         }
 
@@ -280,7 +403,8 @@ public sealed partial class TaskSwitcherWindow : Window
             _currentMonitorOnly,
             static w => w.ToCandidate(),
             _settings.PinnedProcesses,
-            _settings.GroupByApp);
+            _settings.GroupByApp,
+            _settings.AppAliases);
 
         _displayedStackCounts.Clear();
         bool useStackedGroups = _settings.GroupByApp &&
@@ -395,6 +519,12 @@ public sealed partial class TaskSwitcherWindow : Window
 
     private void BuildGridItems()
     {
+        ItemsHost.ChildrenTransitions.Clear();
+        if (_settings.EnableAnimations)
+        {
+            ItemsHost.ChildrenTransitions.Add(new RepositionThemeTransition());
+        }
+
         var previewTargets = new List<(nint Hwnd, Image PreviewImage, FrameworkElement Placeholder)>();
 
         if (_expandedGroupProcess is not null)
@@ -477,7 +607,7 @@ public sealed partial class TaskSwitcherWindow : Window
                 rowPanel.Children.Add(slotVisual);
                 _itemButtons.Add(cardBtn);
 
-                if (_thumbnailCache.TryGetValue(win.Hwnd, out var cachedThumb))
+                if (ThumbnailCache.TryGetValue(win.Hwnd, out var cachedThumb))
                 {
                     previewImg.Source = cachedThumb;
                     previewImg.Visibility = Visibility.Visible;
@@ -556,10 +686,42 @@ public sealed partial class TaskSwitcherWindow : Window
                 Foreground = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255)),
                 VerticalAlignment = VerticalAlignment.Center
             });
-            headerRow.Children.Add(MakePill(
-                count.ToString(),
-                BadgeBgBrush,
-                new SolidColorBrush(Color.FromArgb(190, 255, 255, 255))));
+            if (_expandedGroupProcess is not null &&
+                string.Equals(proc, _expandedGroupProcess, StringComparison.OrdinalIgnoreCase))
+            {
+                var collapseBtn = new Button
+                {
+                    CornerRadius = new CornerRadius(5),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    MinWidth = 0,
+                    MinHeight = 0,
+                    Background = PinnedBadgeBgBrush,
+                    BorderThickness = new Thickness(0),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Content = new TextBlock
+                    {
+                        Text = $"{count} ▴",
+                        FontSize = 10,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        Foreground = PinnedBrush
+                    }
+                };
+                ToolTipService.SetToolTip(collapseBtn, "Collapse stack (Esc)");
+                collapseBtn.Click += (_, _) =>
+                {
+                    _expandedGroupProcess = null;
+                    _selectedIndex = 0;
+                    ApplyFilter();
+                };
+                headerRow.Children.Add(collapseBtn);
+            }
+            else
+            {
+                headerRow.Children.Add(MakePill(
+                    count.ToString(),
+                    BadgeBgBrush,
+                    new SolidColorBrush(Color.FromArgb(190, 255, 255, 255))));
+            }
             trayStack.Children.Add(headerRow);
 
             for (int start = 0; start < groupItems.Count; start += _gridColumns)
@@ -578,7 +740,7 @@ public sealed partial class TaskSwitcherWindow : Window
                     rowPanel.Children.Add(slotVisual);
                     _itemButtons.Add(cardBtn);
 
-                    if (_thumbnailCache.TryGetValue(win.Hwnd, out var cachedThumb))
+                    if (ThumbnailCache.TryGetValue(win.Hwnd, out var cachedThumb))
                     {
                         previewImg.Source = cachedThumb;
                         previewImg.Visibility = Visibility.Visible;
@@ -674,22 +836,36 @@ public sealed partial class TaskSwitcherWindow : Window
         {
             var stackBtn = new Button
             {
-                CornerRadius = new CornerRadius(5),
-                Padding = new Thickness(5, 1, 5, 1),
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(7, 2, 7, 2),
                 MinWidth = 0,
                 MinHeight = 0,
-                Background = PinnedBadgeBgBrush,
+                Background = Win11FocusBorderBrush,
                 BorderThickness = new Thickness(0),
                 VerticalAlignment = VerticalAlignment.Center,
-                Content = new TextBlock
+                Content = new StackPanel
                 {
-                    Text = $"{stackCount} ▾",
-                    FontSize = 10,
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    Foreground = PinnedBrush
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 4,
+                    Children =
+                    {
+                        new FontIcon
+                        {
+                            Glyph = "\uE71D",
+                            FontSize = 10,
+                            Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 20, 28))
+                        },
+                        new TextBlock
+                        {
+                            Text = $"{stackCount} ▾",
+                            FontSize = 10,
+                            FontWeight = Microsoft.UI.Text.FontWeights.Bold,
+                            Foreground = new SolidColorBrush(Color.FromArgb(255, 16, 20, 28))
+                        }
+                    }
                 }
             };
-            ToolTipService.SetToolTip(stackBtn, $"Expand {stackCount} {win.ProcessName} windows");
+            ToolTipService.SetToolTip(stackBtn, $"Expand {stackCount} {win.ProcessName} windows (Middle Click / Space)");
             stackBtn.Click += (_, _) =>
             {
                 _expandedGroupProcess = win.ProcessName;
@@ -811,6 +987,8 @@ public sealed partial class TaskSwitcherWindow : Window
         cardBtn.Resources["ButtonBackgroundPressed"] = TransparentBrush;
         cardBtn.Resources["ButtonBorderBrushPointerOver"] = TransparentBrush;
         cardBtn.Resources["ButtonBorderBrushPressed"] = TransparentBrush;
+        cardBtn.ContextFlyout = BuildCardContextMenu(win, stackCount);
+        cardBtn.PointerPressed += (_, e) => HandleMiddleClick(e, win, stackCount);
         cardBtn.Click += (_, _) => SwitchAndHide(win.Hwnd);
         cardBtn.PointerEntered += (_, _) =>
         {
@@ -823,7 +1001,7 @@ public sealed partial class TaskSwitcherWindow : Window
 
         var slotGrid = new Grid
         {
-            Padding = new Thickness(0, 10, 10, 0)
+            Padding = new Thickness(0, 14, 14, 0)
         };
 
         if (stackCount > 1)
@@ -833,20 +1011,20 @@ public sealed partial class TaskSwitcherWindow : Window
                 slotGrid.Children.Add(new Border
                 {
                     CornerRadius = new CornerRadius(10),
-                    Background = new SolidColorBrush(Color.FromArgb(90, 26, 28, 36)),
-                    BorderBrush = new SolidColorBrush(Color.FromArgb(45, 255, 255, 255)),
+                    Background = new SolidColorBrush(Color.FromArgb(155, 38, 42, 54)),
+                    BorderBrush = new SolidColorBrush(Color.FromArgb(100, 255, 255, 255)),
                     BorderThickness = new Thickness(1),
-                    Margin = new Thickness(10, -10, -10, 10)
+                    Margin = new Thickness(13, -13, -13, 13)
                 });
             }
 
             slotGrid.Children.Add(new Border
             {
                 CornerRadius = new CornerRadius(10),
-                Background = new SolidColorBrush(Color.FromArgb(135, 30, 32, 42)),
-                BorderBrush = new SolidColorBrush(Color.FromArgb(60, 255, 255, 255)),
+                Background = new SolidColorBrush(Color.FromArgb(195, 48, 52, 66)),
+                BorderBrush = new SolidColorBrush(Color.FromArgb(135, 255, 255, 255)),
                 BorderThickness = new Thickness(1),
-                Margin = new Thickness(5, -5, -5, 5)
+                Margin = new Thickness(7, -7, -7, 7)
             });
         }
 
@@ -962,6 +1140,8 @@ public sealed partial class TaskSwitcherWindow : Window
             BorderBrush = CardUnselectedBorderBrush,
             Content = grid
         };
+        rowBtn.ContextFlyout = BuildCardContextMenu(win, stackCount: 1);
+        rowBtn.PointerPressed += (_, e) => HandleMiddleClick(e, win, stackCount: 1);
         rowBtn.Click += (_, _) => SwitchAndHide(win.Hwnd);
         rowBtn.PointerEntered += (_, _) =>
         {
@@ -1143,7 +1323,7 @@ public sealed partial class TaskSwitcherWindow : Window
             {
                 stream.Write(thumb.BgraPixels, 0, thumb.BgraPixels.Length);
             }
-            _thumbnailCache[hwnd] = wb;
+            ThumbnailCache[hwnd] = wb;
             img.Source = wb;
             img.Visibility = Visibility.Visible;
             placeholder.Visibility = Visibility.Collapsed;
@@ -1362,6 +1542,11 @@ public sealed partial class TaskSwitcherWindow : Window
             _selectedIndex = (_selectedIndex - 1 + count) % count;
             UpdateSelectionVisuals();
         }
+        else if (e.Key == VirtualKey.Space && string.IsNullOrEmpty(SearchBox.Text))
+        {
+            e.Handled = true;
+            ExpandOrCycleSelectedGroup();
+        }
         else if (e.Key == VirtualKey.Enter && TryGetSelectedWindow(out var win))
         {
             e.Handled = true;
@@ -1434,6 +1619,161 @@ public sealed partial class TaskSwitcherWindow : Window
             e.Handled = true;
             TaskSwitcherService.MinimizeWindow(minWin.Hwnd);
             _ = RefreshAfterDelayAsync(80);
+        }
+        else if (e.Key == VirtualKey.E && TryGetSelectedWindow(out var aliasWin))
+        {
+            e.Handled = true;
+            _ = EditAliasesForProcessAsync(aliasWin.ProcessName);
+        }
+    }
+
+    private void HandleMiddleClick(PointerRoutedEventArgs e, TaskSwitcherWindowInfo win, int stackCount)
+    {
+        if (!e.GetCurrentPoint(null).Properties.IsMiddleButtonPressed)
+        {
+            return;
+        }
+
+        e.Handled = true;
+
+        if (stackCount > 1)
+        {
+            _expandedGroupProcess = win.ProcessName;
+            _selectedIndex = 0;
+            ApplyFilter();
+            return;
+        }
+
+        TaskSwitcherService.CloseWindow(win.Hwnd);
+        _ = RefreshAfterDelayAsync(120);
+    }
+
+    private MenuFlyout BuildCardContextMenu(TaskSwitcherWindowInfo win, int stackCount)
+    {
+        var flyout = new MenuFlyout();
+
+        var switchItem = new MenuFlyoutItem { Text = "Switch to Window" };
+        switchItem.Click += (_, _) => SwitchAndHide(win.Hwnd);
+        flyout.Items.Add(switchItem);
+
+        if (stackCount > 1)
+        {
+            var expandItem = new MenuFlyoutItem { Text = $"Fan Out {stackCount} Windows (Space)" };
+            expandItem.Click += (_, _) =>
+            {
+                _expandedGroupProcess = win.ProcessName;
+                _selectedIndex = 0;
+                ApplyFilter();
+            };
+            flyout.Items.Add(expandItem);
+        }
+
+        bool isPinned = IsProcessPinned(win.ProcessName);
+        var pinItem = new MenuFlyoutItem { Text = isPinned ? "Unpin App (Ctrl+P)" : "Pin App to Top (Ctrl+P)" };
+        pinItem.Click += (_, _) => TogglePinProcess(win.ProcessName);
+        flyout.Items.Add(pinItem);
+
+        var aliasItem = new MenuFlyoutItem { Text = $"Manage Aliases for {win.ProcessName}... (Ctrl+E)" };
+        aliasItem.Click += (_, _) => _ = EditAliasesForProcessAsync(win.ProcessName);
+        flyout.Items.Add(aliasItem);
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+
+        var topItem = new MenuFlyoutItem { Text = win.IsAlwaysOnTop ? "Unpin Always on Top (Ctrl+T)" : "Always on Top (Ctrl+T)" };
+        topItem.Click += (_, _) =>
+        {
+            TaskSwitcherService.ToggleAlwaysOnTop(win.Hwnd, win.IsAlwaysOnTop);
+            ReloadWindows();
+        };
+        flyout.Items.Add(topItem);
+
+        var snapLeftItem = new MenuFlyoutItem { Text = "Snap Left Half" };
+        snapLeftItem.Click += (_, _) =>
+        {
+            CancelPreviews();
+            AppWindow.Hide();
+            TaskSwitcherService.SnapWindowHalf(win.Hwnd, leftHalf: true);
+        };
+        flyout.Items.Add(snapLeftItem);
+
+        var snapRightItem = new MenuFlyoutItem { Text = "Snap Right Half" };
+        snapRightItem.Click += (_, _) =>
+        {
+            CancelPreviews();
+            AppWindow.Hide();
+            TaskSwitcherService.SnapWindowHalf(win.Hwnd, leftHalf: false);
+        };
+        flyout.Items.Add(snapRightItem);
+
+        var minItem = new MenuFlyoutItem { Text = "Minimize (Ctrl+M)" };
+        minItem.Click += (_, _) =>
+        {
+            TaskSwitcherService.MinimizeWindow(win.Hwnd);
+            _ = RefreshAfterDelayAsync(80);
+        };
+        flyout.Items.Add(minItem);
+
+        flyout.Items.Add(new MenuFlyoutSeparator());
+
+        var closeItem = new MenuFlyoutItem { Text = "Close Window (Middle Click / Del)" };
+        closeItem.Click += (_, _) =>
+        {
+            TaskSwitcherService.CloseWindow(win.Hwnd);
+            _ = RefreshAfterDelayAsync(120);
+        };
+        flyout.Items.Add(closeItem);
+
+        return flyout;
+    }
+
+    private async Task EditAliasesForProcessAsync(string processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName) || _isEditingAliases)
+        {
+            return;
+        }
+
+        _isEditingAliases = true;
+        try
+        {
+            _settings.AppAliases.TryGetValue(processName, out string? existing);
+            var box = new TextBox
+            {
+                Text = existing ?? string.Empty,
+                PlaceholderText = "e.g., gemini, ai, browser (comma-separated)"
+            };
+
+            var dialog = new ContentDialog
+            {
+                Title = $"Search Aliases for {processName}",
+                Content = box,
+                PrimaryButtonText = "Save",
+                CloseButtonText = "Cancel",
+                DefaultButton = ContentDialogButton.Primary,
+                XamlRoot = RootBackdrop.XamlRoot
+            };
+
+            var result = await dialog.ShowAsync();
+            if (result == ContentDialogResult.Primary)
+            {
+                string value = box.Text?.Trim() ?? string.Empty;
+                if (string.IsNullOrEmpty(value))
+                {
+                    _settings.AppAliases.Remove(processName);
+                }
+                else
+                {
+                    _settings.AppAliases[processName] = value;
+                }
+
+                _saveSettings();
+                ApplyFilter();
+            }
+        }
+        finally
+        {
+            _isEditingAliases = false;
+            SearchBox.Focus(FocusState.Programmatic);
         }
     }
 

@@ -52,6 +52,7 @@ public sealed class KeyboardChordHook : IDisposable
     public Func<bool>? ShouldReplaceWinTab { get; set; }
     public Action<bool>? TaskSwitcherShortcutTriggered { get; set; }
     public Action? AltTabReleased { get; set; }
+    public Action? AltTildeTriggered { get; set; }
     private volatile bool _swallowedWinTab;
     private volatile bool _altTabActive;
     private volatile bool _altHeld;
@@ -204,6 +205,15 @@ public sealed class KeyboardChordHook : IDisposable
                         }
                         return 1;
                     }
+                }
+                else if (vk == 0xC0 && isKeyDown && mods == ChordModifiers.Alt && _altTabActive) // VK_OEM_3 (~ / `)
+                {
+                    var tildeHandler = AltTildeTriggered;
+                    if (tildeHandler is not null)
+                    {
+                        _ = Task.Run(tildeHandler);
+                    }
+                    return 1;
                 }
                 else if (isKeyUp && (vk is 0x12 or 0xA4 or 0xA5) && _altTabActive)
                 {

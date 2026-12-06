@@ -69,7 +69,7 @@ public sealed class ActionExecutor
         ["F9"] = 0x78, ["F10"] = 0x79, ["F11"] = 0x7A, ["F12"] = 0x7B
     };
 
-    public Action<bool>? ToggleSneakHandler { get; set; }
+    public Action<bool, bool?>? ToggleSneakHandler { get; set; }
     public Action<string>? ReopenClosedHandler { get; set; }
     public Action<string>? CatLockHandler { get; set; }
     public Action<string>? TaskSwitcherHandler { get; set; }
@@ -216,14 +216,15 @@ public sealed class ActionExecutor
     private void ExecuteWindowAction(string command, nint targetWindow)
     {
         string trimmed = command.Trim();
-        if (string.Equals(trimmed, "sneak", StringComparison.OrdinalIgnoreCase))
+        if (trimmed.StartsWith("sneak", StringComparison.OrdinalIgnoreCase))
         {
-            ToggleSneakHandler?.Invoke(false);
-            return;
-        }
-        if (string.Equals(trimmed, "sneakall", StringComparison.OrdinalIgnoreCase))
-        {
-            ToggleSneakHandler?.Invoke(true);
+            bool showAll = trimmed.Contains("all", StringComparison.OrdinalIgnoreCase);
+            bool? hideOverride = trimmed.Contains("private", StringComparison.OrdinalIgnoreCase)
+                ? true
+                : trimmed.Contains("visible", StringComparison.OrdinalIgnoreCase)
+                    ? false
+                    : null;
+            ToggleSneakHandler?.Invoke(showAll, hideOverride);
             return;
         }
 

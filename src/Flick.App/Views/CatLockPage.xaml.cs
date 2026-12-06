@@ -101,6 +101,8 @@ public sealed partial class CatLockPage : Page
         AutoTimeoutLabel.Text = $"{s.AutoTimeoutSeconds}s";
 
         SelectComboByTag(LockThemeCombo, s.Theme.ToString());
+        CinemaHideDelaySlider.Value = Math.Clamp(s.CinemaPillHideDelaySeconds, 0, 15);
+        CinemaHideDelayLabel.Text = s.CinemaPillHideDelaySeconds == 0 ? "Always" : $"{s.CinemaPillHideDelaySeconds}s";
         SystemLockToggle.IsOn = s.SystemLock;
         SoundToggle.IsOn = s.SoundEnabled;
 
@@ -143,6 +145,8 @@ public sealed partial class CatLockPage : Page
         {
             s.Theme = theme;
         }
+        s.CinemaPillHideDelaySeconds = (int)CinemaHideDelaySlider.Value;
+        CinemaHideDelayLabel.Text = s.CinemaPillHideDelaySeconds == 0 ? "Always" : $"{s.CinemaPillHideDelaySeconds}s";
         s.SystemLock = SystemLockToggle.IsOn;
         s.SoundEnabled = SoundToggle.IsOn;
         s.MeowVolume = (int)MeowVolSlider.Value;
@@ -241,6 +245,9 @@ public sealed partial class CatLockPage : Page
 
     private void SimulateCatStep_Click(object sender, RoutedEventArgs e)
         => App.Engine.CatLock.TriggerManualLock("Manual \"Simulate Cat Step\" trigger clicked.");
+
+    private void PreviewTheme_Click(object sender, RoutedEventArgs e)
+        => App.Engine.CatLock.TriggerManualLock("Theme preview started.");
 
     private void CinemaMode_Click(object sender, RoutedEventArgs e)
         => App.Engine.CatLock.TriggerManualLock("Cinema Mode session started.", isCinema: true);

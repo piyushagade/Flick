@@ -39,10 +39,12 @@ public sealed class TaskSwitcherSettings
     public TaskSwitcherLayout Layout { get; set; } = TaskSwitcherLayout.Grid;
     public bool ShowPreviews { get; set; } = true;
     public bool GroupByApp { get; set; } = true;
+    public bool EnableAnimations { get; set; } = true;
     public bool ShowClosedRecent { get; set; } = true;
     public bool ReplaceAltTab { get; set; } = false;
     public bool ReplaceWinTab { get; set; } = false;
     public List<string> PinnedProcesses { get; set; } = [];
+    public Dictionary<string, string> AppAliases { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -103,6 +105,7 @@ public sealed class AppSettings
     public double SneakFadeWidth { get; set; } = 0.18;
     public SneakPillPosition SneakPillPosition { get; set; } = SneakPillPosition.Bottom;
     public SneakPillStyle SneakPillStyle { get; set; } = SneakPillStyle.DarkGlass;
+    public bool SneakHideFromCapture { get; set; } = false;
 
     // Cat Lock (Secure) protection
     public CatLockSettings CatLock { get; set; } = new();
