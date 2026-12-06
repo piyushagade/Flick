@@ -18,6 +18,9 @@ public partial class App : Application
     public static TrayIconService Tray { get; } = new();
     public static nint MainWindowHandle { get; private set; }
     public static MainWindow? MainWindowInstance { get; private set; }
+    private static Action? _exitHandler;
+
+    public static void RequestExit() => _exitHandler?.Invoke();
 
     public App()
     {
@@ -133,6 +136,7 @@ public partial class App : Application
             });
         };
         _trayPopup.ExitRequested += ExitApplication;
+        _exitHandler = ExitApplication;
 
         Engine.ProfileChanged += () => Tray.UpdateIcon();
         LocalizationService.Instance.LanguageChanged += _ => Tray.UpdateIcon();

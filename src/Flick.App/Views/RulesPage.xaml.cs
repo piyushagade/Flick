@@ -985,6 +985,31 @@ public sealed partial class RulesPage : Page
                 new("Reopen Last 3 Closed Items", "Reopen3")
             ],
             false,
+            ""),
+        new(
+            ActionType.CatLock,
+            "\uE72E",
+            "Cat Lock (Keyboard Guard)",
+            [
+                new("Lock Keyboard (Cat Mode)", "Lock"),
+                new("Cinema Mode Lock (Transparent)", "Cinema"),
+                new("Keyboard Cleaner Mode", "Cleaner"),
+                new("Toggle Cat Lock Protection", "ToggleEnabled"),
+                new("Enable Cat Lock Protection", "Enable"),
+                new("Disable Cat Lock Protection", "Disable"),
+                new("Unlock Keyboard", "Unlock")
+            ],
+            false,
+            ""),
+        new(
+            ActionType.TaskSwitcher,
+            "\uE7C4",
+            "Task Switcher (Flick)",
+            [
+                new("Open Task Switcher (All Monitors)", "All"),
+                new("Open Task Switcher (Current Monitor)", "CurrentMonitor")
+            ],
+            false,
             "")
     ];
 

@@ -38,6 +38,17 @@ public sealed class CatLockService : IDisposable
 
     public bool IsLocked { get { lock (_gate) return _detector.IsLocked; } }
     public bool IsCinemaMode => _isCinemaMode;
+
+    public void ResetUnlockedDetection()
+    {
+        lock (_gate)
+        {
+            if (!_detector.IsLocked)
+            {
+                _detector.Reset();
+            }
+        }
+    }
     public bool IsCleanerMode => _isCleanerMode;
     public int HeldKeysCount { get { lock (_gate) return _detector.HeldKeysCount; } }
 

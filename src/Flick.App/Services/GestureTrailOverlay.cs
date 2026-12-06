@@ -260,7 +260,7 @@ public sealed class GestureTrailOverlay : IDisposable
                     hWnd,
                     new nint(-1),
                     0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | 0x0040 /* SWP_SHOWWINDOW */);
+                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOOWNERZORDER);
                 RenderTrails(hWnd, paths, hudText, hudPos);
             }
             return 0;
@@ -372,7 +372,7 @@ public sealed class GestureTrailOverlay : IDisposable
             hWnd,
             new nint(-1),
             0, 0, 0, 0,
-            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | 0x0040 /* SWP_SHOWWINDOW */);
+            NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW | NativeMethods.SWP_NOOWNERZORDER);
         RenderRipple(hWnd, origin, 0f);
         NativeMethods.SetTimer(hWnd, RippleFrameTimerId, delayMs, 0);
     }

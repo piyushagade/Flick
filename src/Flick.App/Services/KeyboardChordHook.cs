@@ -46,6 +46,16 @@ public sealed class KeyboardChordHook : IDisposable
     /// Optional Cat Lock interceptor: (vkCode, isKeyDown) => true to swallow key system-wide.
     /// </summary>
     public Func<int, bool, bool>? CatLockKeyInterceptor { get; set; }
+    public Func<bool>? IsCatLocked { get; set; }
+    public Action? ResetCatLockDetection { get; set; }
+    public Func<bool>? ShouldReplaceAltTab { get; set; }
+    public Func<bool>? ShouldReplaceWinTab { get; set; }
+    public Action<bool>? TaskSwitcherShortcutTriggered { get; set; }
+    public Action? AltTabReleased { get; set; }
+    private volatile bool _swallowedWinTab;
+    private volatile bool _altTabActive;
+    private volatile bool _altHeld;
+    private volatile bool _winHeld;
 
     public event Action<GestureRule, ForegroundAppInfo>? ChordMatched;
     public event Action<string>? SequencePending;
@@ -133,7 +143,24 @@ public sealed class KeyboardChordHook : IDisposable
             }
 
             int vk = (int)kbd.vkCode;
+            if (vk is 0x12 or 0xA4 or 0xA5) // VK_MENU, VK_LMENU, VK_RMENU
+            {
+                _altHeld = isKeyDown;
+            }
+            else if (vk == ChordKeyHelper.VkLWin || vk == ChordKeyHelper.VkRWin)
+            {
+                _winHeld = isKeyDown;
+            }
+
             var mods = GetCurrentModifiers();
+            if (_altHeld || (kbd.flags & 0x20) != 0) // LLKHF_ALTDOWN
+            {
+                mods |= ChordModifiers.Alt;
+            }
+            if (_winHeld)
+            {
+                mods |= ChordModifiers.Win;
+            }
 
             var recorder = RecordKeyInterceptor;
             if (recorder is not null)
@@ -146,11 +173,55 @@ public sealed class KeyboardChordHook : IDisposable
             }
 
             var catLock = CatLockKeyInterceptor;
-            if (catLock is not null && catLock(vk, isKeyDown))
+            if (catLock is not null && IsCatLocked?.Invoke() == true)
             {
+                catLock(vk, isKeyDown);
                 return 1;
             }
 
+            if (ShouldIgnoreCurrentWindow?.Invoke() != true)
+            {
+                if (vk == 0x09 && isKeyDown) // VK_TAB
+                {
+                    if (mods == ChordModifiers.Alt && ShouldReplaceAltTab?.Invoke() == true)
+                    {
+                        _altTabActive = true;
+                        var handler = TaskSwitcherShortcutTriggered;
+                        if (handler is not null)
+                        {
+                            _ = Task.Run(() => handler(true));
+                        }
+                        return 1;
+                    }
+
+                    if (mods == ChordModifiers.Win && ShouldReplaceWinTab?.Invoke() == true)
+                    {
+                        _swallowedWinTab = true;
+                        var handler = TaskSwitcherShortcutTriggered;
+                        if (handler is not null)
+                        {
+                            _ = Task.Run(() => handler(false));
+                        }
+                        return 1;
+                    }
+                }
+                else if (isKeyUp && (vk is 0x12 or 0xA4 or 0xA5) && _altTabActive)
+                {
+                    _altTabActive = false;
+                    var released = AltTabReleased;
+                    if (released is not null)
+                    {
+                        _ = Task.Run(released);
+                    }
+                }
+                else if (isKeyUp && (vk == ChordKeyHelper.VkLWin || vk == ChordKeyHelper.VkRWin) && _swallowedWinTab)
+                {
+                    _swallowedWinTab = false;
+                    SuppressWinStartMenuTap();
+                }
+            }
+
+            bool skipCatLockForChord = false;
             if ((IsEnabled || IsTextExpansionEnabled) && ShouldIgnoreCurrentWindow?.Invoke() != true)
             {
                 var fg = _foreground.GetForegroundApp();
@@ -202,15 +273,22 @@ public sealed class KeyboardChordHook : IDisposable
                     if (result.MatchedRule is not null)
                     {
                         var matchedRule = result.MatchedRule;
+                        ResetCatLockDetection?.Invoke();
+                        skipCatLockForChord = true;
                         _ = Task.Run(() => ChordMatched?.Invoke(matchedRule, fg));
                     }
                     else if (result.PendingSequenceLabel is not null)
                     {
                         string label = result.PendingSequenceLabel;
+                        skipCatLockForChord = true;
                         _ = Task.Run(() => SequencePending?.Invoke(label));
                     }
 
                     suppressForChord = result.SuppressCurrentEvent;
+                    if (suppressForChord)
+                    {
+                        skipCatLockForChord = true;
+                    }
                 }
 
                 if (!suppressForChord && IsTextExpansionEnabled && isKeyDown)
@@ -225,6 +303,11 @@ public sealed class KeyboardChordHook : IDisposable
                 {
                     return 1;
                 }
+            }
+
+            if (!skipCatLockForChord && catLock is not null && catLock(vk, isKeyDown))
+            {
+                return 1;
             }
         }
 
@@ -402,6 +485,41 @@ public sealed class KeyboardChordHook : IDisposable
                 }
             };
         }
+
+        NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
+    }
+
+    private static void SuppressWinStartMenuTap()
+    {
+        var inputs = new NativeMethods.INPUT[]
+        {
+            new()
+            {
+                type = NativeMethods.INPUT_KEYBOARD,
+                u = new NativeMethods.INPUTUNION
+                {
+                    ki = new NativeMethods.KEYBDINPUT
+                    {
+                        wVk = 0xE8, // Unassigned virtual key prevents Windows from opening Start on Win keyup
+                        dwFlags = 0,
+                        dwExtraInfo = FlickInjectedTag
+                    }
+                }
+            },
+            new()
+            {
+                type = NativeMethods.INPUT_KEYBOARD,
+                u = new NativeMethods.INPUTUNION
+                {
+                    ki = new NativeMethods.KEYBDINPUT
+                    {
+                        wVk = 0xE8,
+                        dwFlags = NativeMethods.KEYEVENTF_KEYUP,
+                        dwExtraInfo = FlickInjectedTag
+                    }
+                }
+            }
+        };
 
         NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeMethods.INPUT>());
     }

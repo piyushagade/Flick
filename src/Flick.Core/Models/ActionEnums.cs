@@ -67,7 +67,9 @@ public enum ActionType
     RunProgram,
     TextSnippet,
     RunPowerShell,
-    ReopenClosed
+    ReopenClosed,
+    CatLock,
+    TaskSwitcher
 }
 
 /// <summary>

@@ -49,6 +49,59 @@ public sealed partial class MainWindow : Window
         LocalizationService.Instance.LanguageChanged += OnLanguageChanged;
         Activated += OnMainWindowActivated;
         NavigateTo("home");
+        _ = CheckForUpdatesOnStartupAsync();
+    }
+
+    private async Task CheckForUpdatesOnStartupAsync()
+    {
+        try
+        {
+            await Task.Delay(3000).ConfigureAwait(false);
+            var result = await Flick.App.Services.UpdateService.Instance.CheckForUpdatesAsync().ConfigureAwait(false);
+            if (!result.IsUpdateAvailable) return;
+
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                UpdateInfoBar.Title = $"Flick {result.LatestVersion} is available";
+                UpdateInfoBar.Message = "Click Update Now to download and restart automatically.";
+                UpdateInfoBar.IsOpen = true;
+            });
+        }
+        catch
+        {
+            // Ignore silent startup check failures
+        }
+    }
+
+    private async void UpdateBannerBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var update = Flick.App.Services.UpdateService.Instance.LatestResult;
+        if (update is null || !update.IsUpdateAvailable) return;
+
+        UpdateBannerBtn.IsEnabled = false;
+        UpdateBannerProgress.Value = 0;
+        UpdateBannerProgress.Visibility = Visibility.Visible;
+
+        try
+        {
+            var progress = new Progress<(double Percent, string Status)>(p =>
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    UpdateBannerProgress.Value = p.Percent;
+                    UpdateInfoBar.Message = p.Status;
+                });
+            });
+
+            await Flick.App.Services.UpdateService.Instance.DownloadAndInstallAsync(update, progress);
+        }
+        catch (Exception ex)
+        {
+            UpdateInfoBar.Severity = InfoBarSeverity.Error;
+            UpdateInfoBar.Message = $"Update failed: {ex.Message}";
+            UpdateBannerProgress.Visibility = Visibility.Collapsed;
+            UpdateBannerBtn.IsEnabled = true;
+        }
     }
 
     private void OnLanguageChanged(string _)

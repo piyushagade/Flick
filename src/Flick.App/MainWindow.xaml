@@ -137,7 +137,37 @@
                 BorderThickness="1,1,0,0"
                 CornerRadius="10,0,0,0"
                 Padding="28,22,28,24">
-                <Frame x:Name="ContentFrame" />
+                <Grid RowSpacing="12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <InfoBar
+                        x:Name="UpdateInfoBar"
+                        Grid.Row="0"
+                        IsOpen="False"
+                        Severity="Informational"
+                        Title="Update available">
+                        <InfoBar.ActionButton>
+                            <Button
+                                x:Name="UpdateBannerBtn"
+                                Content="Update Now"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Click="UpdateBannerBtn_Click" />
+                        </InfoBar.ActionButton>
+                        <InfoBar.Content>
+                            <ProgressBar
+                                x:Name="UpdateBannerProgress"
+                                Minimum="0"
+                                Maximum="100"
+                                Margin="0,4,0,8"
+                                Visibility="Collapsed" />
+                        </InfoBar.Content>
+                    </InfoBar>
+
+                    <Frame x:Name="ContentFrame" Grid.Row="1" />
+                </Grid>
             </Border>
         </Grid>
     </Grid>

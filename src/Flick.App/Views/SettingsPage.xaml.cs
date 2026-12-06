@@ -70,6 +70,9 @@ public sealed partial class SettingsPage : Page
         MinimizeTrayToggle.IsOn = s.MinimizeToTray;
         FullscreenPauseToggle.IsOn = s.AutoPauseOnFullscreen;
         TextExpansionToggle.IsOn = s.EnableTextExpansion;
+        ReplaceAltTabToggle.IsOn = s.TaskSwitcher.ReplaceAltTab;
+        ReplaceWinTabToggle.IsOn = s.TaskSwitcher.ReplaceWinTab;
+        GroupWindowsByAppToggle.IsOn = s.TaskSwitcher.GroupByApp;
 
         SelectComboByTag(TriggerButtonCombo, s.TriggerButton.ToString());
         SelectComboByTag(WindowTargetCombo, s.WindowTarget.ToString());
@@ -578,6 +581,9 @@ public sealed partial class SettingsPage : Page
         s.MinimizeToTray = MinimizeTrayToggle.IsOn;
         s.AutoPauseOnFullscreen = FullscreenPauseToggle.IsOn;
         s.EnableTextExpansion = TextExpansionToggle.IsOn;
+        s.TaskSwitcher.ReplaceAltTab = ReplaceAltTabToggle.IsOn;
+        s.TaskSwitcher.ReplaceWinTab = ReplaceWinTabToggle.IsOn;
+        s.TaskSwitcher.GroupByApp = GroupWindowsByAppToggle.IsOn;
         s.EnableTouchpadGestures = TouchpadToggle.IsOn;
         s.EnableKnockDetection = KnockToggle.IsOn;
         s.ShowTrailOverlay = ShowTrailToggle.IsOn;

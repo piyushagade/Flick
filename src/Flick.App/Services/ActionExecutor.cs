@@ -71,6 +71,8 @@ public sealed class ActionExecutor
 
     public Action<bool>? ToggleSneakHandler { get; set; }
     public Action<string>? ReopenClosedHandler { get; set; }
+    public Action<string>? CatLockHandler { get; set; }
+    public Action<string>? TaskSwitcherHandler { get; set; }
     private nint _lastMaxToggleHwnd;
     private long _lastMaxToggleTick;
 
@@ -154,6 +156,14 @@ public sealed class ActionExecutor
 
             case ActionType.ReopenClosed:
                 ReopenClosedHandler?.Invoke(payload);
+                break;
+
+            case ActionType.CatLock:
+                CatLockHandler?.Invoke(payload);
+                break;
+
+            case ActionType.TaskSwitcher:
+                TaskSwitcherHandler?.Invoke(payload);
                 break;
         }
     }

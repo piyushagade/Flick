@@ -48,6 +48,8 @@ public sealed class GestureEngineService : IDisposable
     private readonly ClosedHistoryService _closedHistory;
     private readonly CatLockService _catLock;
     private ClosedHistoryPickerWindow? _closedPicker;
+    private TaskSwitcherWindow? _taskSwitcherWindow;
+    private nint _taskSwitcherHwnd;
     private DispatcherQueue? _uiDispatcher;
     private bool _isRecording;
     private CancellationTokenSource? _sequenceTimeoutCts;
@@ -76,6 +78,13 @@ public sealed class GestureEngineService : IDisposable
             getIgnoredProcesses: () => Profile.Settings.IgnoredProcesses,
             getBlacklist: () => Profile.Settings.ClosedHistoryBlacklist);
         _executor.ReopenClosedHandler = HandleReopenClosed;
+        _executor.CatLockHandler = HandleCatLockAction;
+        _executor.TaskSwitcherHandler = HandleTaskSwitcherAction;
+
+        _keyboardHook.ShouldReplaceAltTab = () => Profile.Settings.IsEnabled && !_isRecording && Profile.Settings.TaskSwitcher.ReplaceAltTab;
+        _keyboardHook.ShouldReplaceWinTab = () => Profile.Settings.IsEnabled && !_isRecording && Profile.Settings.TaskSwitcher.ReplaceWinTab;
+        _keyboardHook.TaskSwitcherShortcutTriggered = HandleTaskSwitcherShortcut;
+        _keyboardHook.AltTabReleased = HandleAltTabReleased;
 
         _hotCorners = new HotCornerService(
             canTrigger: () => Profile.Settings.IsEnabled && !_isRecording && !ShouldIgnoreCurrent(),
@@ -122,6 +131,8 @@ public sealed class GestureEngineService : IDisposable
 
         _catLock = new CatLockService(() => Profile, SaveProfile);
         _keyboardHook.CatLockKeyInterceptor = _catLock.HandleKeyEvent;
+        _keyboardHook.IsCatLocked = () => _catLock.IsLocked;
+        _keyboardHook.ResetCatLockDetection = _catLock.ResetUnlockedDetection;
 
         _knockAudio.ShouldIgnoreCurrentWindow = ShouldIgnoreCurrent;
         _knockAudio.GetRules = () => Profile.Rules;
@@ -129,6 +140,47 @@ public sealed class GestureEngineService : IDisposable
         _knockAudio.KnockPatternMatched += OnKnockPatternMatched;
 
         _systemEvents.EventTriggered += OnSystemEventTriggered;
+    }
+
+    private void HandleCatLockAction(string payload)
+    {
+        string cmd = payload?.Trim() ?? string.Empty;
+        switch (cmd.ToUpperInvariant())
+        {
+            case "CINEMA":
+                _catLock.TriggerManualLock("Triggered by Flick action (Cinema Mode).", isCinema: true);
+                break;
+            case "CLEANER":
+                _catLock.TriggerManualLock("Triggered by Flick action (Cleaner Mode).", isCinema: false, isCleaner: true);
+                break;
+            case "UNLOCK":
+                _catLock.Unlock("Unlocked by Flick action");
+                break;
+            case "TOGGLEENABLED":
+                _uiDispatcher?.TryEnqueue(() =>
+                {
+                    Profile.Settings.CatLock.Enabled = !Profile.Settings.CatLock.Enabled;
+                    SaveProfile();
+                });
+                break;
+            case "ENABLE":
+                _uiDispatcher?.TryEnqueue(() =>
+                {
+                    Profile.Settings.CatLock.Enabled = true;
+                    SaveProfile();
+                });
+                break;
+            case "DISABLE":
+                _uiDispatcher?.TryEnqueue(() =>
+                {
+                    Profile.Settings.CatLock.Enabled = false;
+                    SaveProfile();
+                });
+                break;
+            default:
+                _catLock.TriggerManualLock("Triggered by Flick action.");
+                break;
+        }
     }
 
     public void Start(DispatcherQueue uiDispatcher)
@@ -178,6 +230,58 @@ public sealed class GestureEngineService : IDisposable
         }
 
         _ = _closedHistory.RestoreLatest(null);
+    }
+
+    private void HandleTaskSwitcherAction(string payload)
+    {
+        bool currentMonitorOnly = string.Equals(payload?.Trim(), "CurrentMonitor", StringComparison.OrdinalIgnoreCase);
+        _uiDispatcher?.TryEnqueue(() =>
+        {
+            if (_taskSwitcherWindow is null)
+            {
+                _taskSwitcherWindow = new TaskSwitcherWindow(
+                    Profile.Settings.TaskSwitcher,
+                    _closedHistory,
+                    () => _store.Save(Profile));
+                _taskSwitcherHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_taskSwitcherWindow);
+            }
+            _taskSwitcherWindow.ShowCentered(currentMonitorOnly);
+        });
+    }
+
+    private void HandleTaskSwitcherShortcut(bool isAltTab)
+    {
+        _uiDispatcher?.TryEnqueue(() =>
+        {
+            if (_taskSwitcherWindow is null)
+            {
+                _taskSwitcherWindow = new TaskSwitcherWindow(
+                    Profile.Settings.TaskSwitcher,
+                    _closedHistory,
+                    () => _store.Save(Profile));
+                _taskSwitcherHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_taskSwitcherWindow);
+            }
+
+            if (_taskSwitcherWindow.AppWindow.IsVisible)
+            {
+                _taskSwitcherWindow.AdvanceSelection();
+            }
+            else
+            {
+                _taskSwitcherWindow.ShowCentered(currentMonitorOnly: false, isAltTabMode: isAltTab);
+            }
+        });
+    }
+
+    private void HandleAltTabReleased()
+    {
+        _uiDispatcher?.TryEnqueue(() =>
+        {
+            if (_taskSwitcherWindow is not null && _taskSwitcherWindow.AppWindow.IsVisible)
+            {
+                _taskSwitcherWindow.ConfirmSelectionAndHide();
+            }
+        });
     }
 
     public void BeginRecording(
@@ -284,6 +388,11 @@ public sealed class GestureEngineService : IDisposable
         }
 
         var app = _foreground.GetForegroundApp();
+        if (_taskSwitcherHwnd != 0 && app.WindowHandle == _taskSwitcherHwnd)
+        {
+            return false;
+        }
+
         if (RuleMatcher.IsProcessIgnored(app.ProcessName, Profile.Settings.IgnoredProcesses))
         {
             return true;
@@ -1034,5 +1143,6 @@ public sealed class GestureEngineService : IDisposable
         _closedHistory.Dispose();
         _catLock.Dispose();
         _closedPicker?.Close();
+        _taskSwitcherWindow?.Close();
     }
 }

@@ -25,6 +25,26 @@ public enum SneakPillStyle
     Minimal = 3
 }
 
+public enum TaskSwitcherLayout
+{
+    List = 0,
+    Grid = 1
+}
+
+/// <summary>
+/// Persisted user preferences for the custom Task Switcher overlay.
+/// </summary>
+public sealed class TaskSwitcherSettings
+{
+    public TaskSwitcherLayout Layout { get; set; } = TaskSwitcherLayout.Grid;
+    public bool ShowPreviews { get; set; } = true;
+    public bool GroupByApp { get; set; } = true;
+    public bool ShowClosedRecent { get; set; } = true;
+    public bool ReplaceAltTab { get; set; } = false;
+    public bool ReplaceWinTab { get; set; } = false;
+    public List<string> PinnedProcesses { get; set; } = [];
+}
+
 /// <summary>
 /// User-configurable application and recognition settings.
 /// </summary>
@@ -86,6 +106,9 @@ public sealed class AppSettings
 
     // Cat Lock (Secure) protection
     public CatLockSettings CatLock { get; set; } = new();
+
+    // Custom Task Switcher preferences
+    public TaskSwitcherSettings TaskSwitcher { get; set; } = new();
 }
 
 /// <summary>

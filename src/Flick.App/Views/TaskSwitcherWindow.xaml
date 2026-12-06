@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="Flick.App.Views.TaskSwitcherWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Task Switcher">
+
+    <!-- Fullscreen translucent acrylic canvas; clicking empty space dismisses -->
+    <Grid
+        x:Name="RootBackdrop"
+        Background="Transparent"
+        Padding="36,28,36,24"
+        PointerPressed="RootBackdrop_PointerPressed"
+        KeyDown="Root_KeyDown">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Top Spotlight-style minimal search pill -->
+        <Border
+            x:Name="TopPillBar"
+            Grid.Row="0"
+            Width="440"
+            HorizontalAlignment="Center"
+            CornerRadius="22"
+            Padding="14,5,8,5"
+            Background="#881A1C24"
+            BorderBrush="#26FFFFFF"
+            BorderThickness="1"
+            PointerPressed="InteractiveArea_PointerPressed">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <FontIcon
+                    Grid.Column="0"
+                    Glyph="&#xE721;"
+                    FontSize="14"
+                    Foreground="#88FFFFFF"
+                    VerticalAlignment="Center" />
+
+                <TextBox
+                    x:Name="SearchBox"
+                    Grid.Column="1"
+                    PlaceholderText="Search windows..."
+                    Background="Transparent"
+                    BorderThickness="0"
+                    CornerRadius="0"
+                    MinHeight="30"
+                    Padding="2,5"
+                    VerticalAlignment="Center"
+                    TextChanged="SearchBox_TextChanged"
+                    PreviewKeyDown="SearchBox_PreviewKeyDown">
+                    <TextBox.Resources>
+                        <SolidColorBrush x:Key="TextControlBackground" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrush" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushPointerOver" Color="Transparent" />
+                        <SolidColorBrush x:Key="TextControlBorderBrushFocused" Color="Transparent" />
+                    </TextBox.Resources>
+                </TextBox>
+
+                <TextBlock
+                    x:Name="CountBadgeText"
+                    Grid.Column="2"
+                    Text="0"
+                    FontSize="12"
+                    Foreground="#66FFFFFF"
+                    VerticalAlignment="Center"
+                    Margin="0,0,2,0" />
+
+                <Button
+                    x:Name="OptionsButton"
+                    Grid.Column="3"
+                    Padding="7"
+                    MinWidth="0"
+                    MinHeight="0"
+                    CornerRadius="14"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    VerticalAlignment="Center"
+                    ToolTipService.ToolTip="View options">
+                    <FontIcon Glyph="&#xE712;" FontSize="13" Foreground="#99FFFFFF" />
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <ToggleMenuFlyoutItem
+                                x:Name="MenuCurrentMonitorItem"
+                                Text="Current Monitor Only"
+                                Click="MenuCurrentMonitor_Click" />
+                            <MenuFlyoutSeparator />
+                            <ToggleMenuFlyoutItem
+                                x:Name="MenuGridLayoutItem"
+                                Text="Grid View (Ctrl+L)"
+                                Click="MenuGridLayout_Click" />
+                            <ToggleMenuFlyoutItem
+                                x:Name="MenuGroupByAppItem"
+                                Text="Group by App (Ctrl+G)"
+                                Click="MenuGroupByApp_Click" />
+                            <ToggleMenuFlyoutItem
+                                x:Name="MenuShowRecentItem"
+                                Text="Show Recently Closed Dock"
+                                Click="MenuShowRecent_Click" />
+                            <MenuFlyoutSeparator />
+                            <ToggleMenuFlyoutItem
+                                x:Name="MenuReplaceAltTabItem"
+                                Text="Replace Alt+Tab"
+                                Click="MenuReplaceAltTab_Click" />
+                            <ToggleMenuFlyoutItem
+                                x:Name="MenuReplaceWinTabItem"
+                                Text="Replace Win+Tab"
+                                Click="MenuReplaceWinTab_Click" />
+                            <MenuFlyoutSeparator />
+                            <MenuFlyoutItem
+                                Text="Refresh"
+                                Click="Refresh_Click" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Center window cards / list area -->
+        <ScrollViewer
+            x:Name="ListScroller"
+            Grid.Row="1"
+            VerticalScrollBarVisibility="Auto"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalAlignment="Center"
+            Margin="0,18,0,18">
+            <StackPanel
+                x:Name="ItemsHost"
+                Spacing="14"
+                HorizontalAlignment="Center"
+                PointerPressed="InteractiveArea_PointerPressed" />
+        </ScrollViewer>
+
+        <!-- Empty state -->
+        <StackPanel
+            x:Name="EmptyStatePanel"
+            Grid.Row="1"
+            Visibility="Collapsed"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Center"
+            Padding="24,32"
+            Spacing="6">
+            <FontIcon Glyph="&#xE7C4;" FontSize="30" Foreground="#88FFFFFF" HorizontalAlignment="Center" />
+            <TextBlock x:Name="EmptyTitleText" Text="No matching windows" Style="{StaticResource SubtitleTextBlockStyle}" Foreground="#DDFFFFFF" HorizontalAlignment="Center" />
+            <TextBlock x:Name="EmptySubText" Text="Clear the filter or switch to All Monitors." Style="{StaticResource CaptionTextBlockStyle}" Foreground="#99FFFFFF" HorizontalAlignment="Center" />
+        </StackPanel>
+
+        <!-- Bottom macOS-style compact Recently Closed Dock -->
+        <Border
+            x:Name="BottomDockBar"
+            Grid.Row="2"
+            HorizontalAlignment="Center"
+            CornerRadius="18"
+            Padding="10,7"
+            Background="#88181A22"
+            BorderBrush="#26FFFFFF"
+            BorderThickness="1"
+            PointerPressed="InteractiveArea_PointerPressed">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <FontIcon
+                    Glyph="&#xE81C;"
+                    FontSize="12"
+                    Foreground="#77FFFFFF"
+                    VerticalAlignment="Center"
+                    Margin="4,0,2,0"
+                    ToolTipService.ToolTip="Recently closed (click an icon to reopen)" />
+                <StackPanel x:Name="ClosedDockItemsHost" Orientation="Horizontal" Spacing="6" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

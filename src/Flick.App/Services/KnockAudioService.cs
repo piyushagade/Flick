@@ -93,6 +93,7 @@ public sealed class KnockAudioService : IDisposable
     private readonly ForegroundWindowService _foreground = new();
     private readonly KnockPatternMatcher _matcher = new();
     private readonly object _gate = new();
+    private readonly object _captureGate = new();
     private readonly Timer _finalizeTimer;
 
     private nint _hWaveIn;
@@ -101,6 +102,8 @@ public sealed class KnockAudioService : IDisposable
     private readonly nint[] _dataBuffers = new nint[BufferCount];
     private KnockOnsetDetector? _detector;
     private volatile bool _isRunning;
+    private volatile bool _desiredRunning;
+    private volatile bool _forceRestart;
     private bool _disposed;
     private long _lastTouchpadContactMs;
     private uint _targetDeviceId = WAVE_MAPPER;
@@ -168,11 +171,16 @@ public sealed class KnockAudioService : IDisposable
     public void Configure(bool enabled, double sensitivity, int patternTimeoutMs, string? microphoneName = null)
     {
         IsEnabled = enabled;
+        _desiredRunning = enabled;
         Sensitivity = Math.Clamp(sensitivity, 0.1, 1.0);
         PatternTimeoutMs = Math.Clamp(patternTimeoutMs, 200, 1500);
         uint nextDeviceId = ResolveDeviceId(microphoneName);
         bool deviceChanged = nextDeviceId != _targetDeviceId;
         _targetDeviceId = nextDeviceId;
+        if (deviceChanged)
+        {
+            _forceRestart = true;
+        }
 
         lock (_gate)
         {
@@ -180,20 +188,39 @@ public sealed class KnockAudioService : IDisposable
             {
                 _detector.Sensitivity = Sensitivity;
             }
+            if (!enabled)
+            {
+                _matcher.Reset();
+            }
         }
 
-        if (enabled && _isRunning && deviceChanged)
+        // Never block the UI thread on WinMM waveInStop/waveInReset/waveInClose
+        _ = Task.Run(SyncCaptureState);
+    }
+
+    private void SyncCaptureState()
+    {
+        lock (_captureGate)
         {
-            StopCapture();
-            StartCapture();
-        }
-        else if (enabled && !_isRunning)
-        {
-            StartCapture();
-        }
-        else if (!enabled && _isRunning)
-        {
-            StopCapture();
+            if (_disposed) return;
+
+            bool shouldRun = _desiredRunning;
+            bool restart = _forceRestart;
+            _forceRestart = false;
+
+            if (shouldRun && _isRunning && restart)
+            {
+                StopCapture();
+                StartCapture();
+            }
+            else if (shouldRun && !_isRunning)
+            {
+                StartCapture();
+            }
+            else if (!shouldRun && _isRunning)
+            {
+                StopCapture();
+            }
         }
     }
 
@@ -393,7 +420,11 @@ public sealed class KnockAudioService : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _desiredRunning = false;
         _finalizeTimer.Dispose();
-        StopCapture();
+        lock (_captureGate)
+        {
+            StopCapture();
+        }
     }
 }
