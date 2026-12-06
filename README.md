@@ -22,7 +22,7 @@
 
 ## Download
 
-Grab the latest Windows `x64` release (`v1.10.0`) from [**GitHub Releases**](https://github.com/piyushagade/Flick/releases/latest):
+Grab the latest Windows `x64` release (`v1.10.1`) from [**GitHub Releases**](https://github.com/piyushagade/Flick/releases/latest):
 
 | Package | File | Description |
 | :--- | :--- | :--- |

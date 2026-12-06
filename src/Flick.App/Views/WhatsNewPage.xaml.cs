@@ -18,9 +18,16 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.10.1",
+                "Ripple Overlay Flicker Fix",
+                Visibility.Visible,
+                [
+                    "Fixed a brief visual flash when showing or hiding the gesture ripple overlay by rendering the initial frame before revealing the layered window."
+                ]),
+            new(
                 "v1.10.0",
                 "Custom Task Switcher & Enhanced Cat Lock Overlay",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Added a custom Windows 11 Task Switcher with live window previews, app stacking, filtering, and optional Alt+Tab / Win+Tab replacement.",
                     "Redesigned the Cat Lock overlay and settings with richer visual feedback, customizable options, and smoother unlock controls.",
