@@ -133,7 +133,24 @@ public sealed class TaskSwitcherService
             NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
         }
 
-        NativeMethods.SetForegroundWindow(hwnd);
+        nint fgHwnd = NativeMethods.GetForegroundWindow();
+        uint curThread = NativeMethods.GetCurrentThreadId();
+        uint fgThread = fgHwnd != 0 ? NativeMethods.GetWindowThreadProcessId(fgHwnd, out _) : 0;
+        uint targetThread = NativeMethods.GetWindowThreadProcessId(hwnd, out _);
+
+        bool attachedFg = fgThread != 0 && fgThread != curThread && NativeMethods.AttachThreadInput(curThread, fgThread, true);
+        bool attachedTarget = targetThread != 0 && targetThread != curThread && targetThread != fgThread && NativeMethods.AttachThreadInput(curThread, targetThread, true);
+
+        try
+        {
+            NativeMethods.BringWindowToTop(hwnd);
+            NativeMethods.SetForegroundWindow(hwnd);
+        }
+        finally
+        {
+            if (attachedTarget) NativeMethods.AttachThreadInput(curThread, targetThread, false);
+            if (attachedFg) NativeMethods.AttachThreadInput(curThread, fgThread, false);
+        }
     }
 
     public static void CloseWindow(nint hwnd)

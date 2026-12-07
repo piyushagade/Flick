@@ -238,8 +238,17 @@ public sealed class GestureEngineService : IDisposable
         bool currentMonitorOnly = string.Equals(payload?.Trim(), "CurrentMonitor", StringComparison.OrdinalIgnoreCase);
         _uiDispatcher?.TryEnqueue(() =>
         {
-            RecreateTaskSwitcherWindowIfHidden();
-            _taskSwitcherWindow!.ShowCentered(currentMonitorOnly);
+            try
+            {
+                EnsureTaskSwitcherWindow();
+                _taskSwitcherWindow!.ShowCentered(currentMonitorOnly);
+            }
+            catch
+            {
+                ResetTaskSwitcherWindow();
+                EnsureTaskSwitcherWindow();
+                _taskSwitcherWindow!.ShowCentered(currentMonitorOnly);
+            }
         });
     }
 
@@ -247,44 +256,88 @@ public sealed class GestureEngineService : IDisposable
     {
         _uiDispatcher?.TryEnqueue(() =>
         {
-            if (_taskSwitcherWindow is not null && _taskSwitcherWindow.AppWindow.IsVisible)
+            try
             {
-                _taskSwitcherWindow.AdvanceSelection();
+                if (IsTaskSwitcherVisible())
+                {
+                    _taskSwitcherWindow!.AdvanceSelection();
+                }
+                else
+                {
+                    EnsureTaskSwitcherWindow();
+                    _taskSwitcherWindow!.ShowCentered(currentMonitorOnly: false, isAltTabMode: isAltTab);
+                }
             }
-            else
+            catch
             {
-                RecreateTaskSwitcherWindowIfHidden();
+                ResetTaskSwitcherWindow();
+                EnsureTaskSwitcherWindow();
                 _taskSwitcherWindow!.ShowCentered(currentMonitorOnly: false, isAltTabMode: isAltTab);
             }
         });
     }
 
-    private void RecreateTaskSwitcherWindowIfHidden()
+    private void ResetTaskSwitcherWindow()
     {
-        if (_taskSwitcherWindow is not null && !_taskSwitcherWindow.AppWindow.IsVisible)
+        try { _taskSwitcherWindow?.Close(); } catch { }
+        _taskSwitcherWindow = null;
+        _taskSwitcherHwnd = 0;
+    }
+
+    private bool IsTaskSwitcherVisible()
+    {
+        if (_taskSwitcherWindow is null || _taskSwitcherWindow.IsClosed)
         {
-            _taskSwitcherWindow.Close();
+            return false;
+        }
+
+        try
+        {
+            return _taskSwitcherWindow.AppWindow.IsVisible;
+        }
+        catch
+        {
+            _taskSwitcherWindow = null;
+            _taskSwitcherHwnd = 0;
+            return false;
+        }
+    }
+
+    private void EnsureTaskSwitcherWindow()
+    {
+        if (_taskSwitcherWindow is not null)
+        {
+            try
+            {
+                if (!_taskSwitcherWindow.IsClosed)
+                {
+                    _ = _taskSwitcherWindow.AppWindow.IsVisible;
+                    return;
+                }
+            }
+            catch
+            {
+                // Window was disposed/closed externally; recreate cleanly.
+            }
+
             _taskSwitcherWindow = null;
             _taskSwitcherHwnd = 0;
         }
 
-        if (_taskSwitcherWindow is null)
-        {
-            _taskSwitcherWindow = new TaskSwitcherWindow(
-                Profile.Settings.TaskSwitcher,
-                _closedHistory,
-                () => _store.Save(Profile));
-            _taskSwitcherHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_taskSwitcherWindow);
-        }
+        _taskSwitcherWindow = new TaskSwitcherWindow(
+            Profile.Settings.TaskSwitcher,
+            _closedHistory,
+            () => _store.Save(Profile));
+        _taskSwitcherHwnd = WinRT.Interop.WindowNative.GetWindowHandle(_taskSwitcherWindow);
     }
 
     private void HandleAltTabReleased()
     {
         _uiDispatcher?.TryEnqueue(() =>
         {
-            if (_taskSwitcherWindow is not null && _taskSwitcherWindow.AppWindow.IsVisible)
+            if (IsTaskSwitcherVisible())
             {
-                _taskSwitcherWindow.ConfirmSelectionAndHide();
+                _taskSwitcherWindow!.ConfirmSelectionAndHide();
             }
         });
     }
@@ -293,9 +346,9 @@ public sealed class GestureEngineService : IDisposable
     {
         _uiDispatcher?.TryEnqueue(() =>
         {
-            if (_taskSwitcherWindow is not null && _taskSwitcherWindow.AppWindow.IsVisible)
+            if (IsTaskSwitcherVisible())
             {
-                _taskSwitcherWindow.ExpandOrCycleSelectedGroup();
+                _taskSwitcherWindow!.ExpandOrCycleSelectedGroup();
             }
         });
     }

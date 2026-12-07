@@ -18,9 +18,17 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.11.1",
+                "Task Switcher Focus & Alt+Tab Repeat Polish",
+                Visibility.Visible,
+                [
+                    "Improved Task Switcher window activation using AttachThreadInput and BringWindowToTop so selected windows reliably come to the foreground.",
+                    "Added Alt+Tab held-key repeat debouncing and refined Task Switcher navigation."
+                ]),
+            new(
                 "v1.11.0",
                 "Administrator Elevation & Elevated Startup",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Added Administrator Elevation support (ElevationService) so Flick can send hooks, input, and window commands to elevated windows such as Admin Terminal.",
                     "Added Settings controls to run Flick as Administrator and register elevated startup with Windows."

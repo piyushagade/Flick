@@ -55,6 +55,8 @@ public sealed class KeyboardChordHook : IDisposable
     public Action? AltTildeTriggered { get; set; }
     private volatile bool _swallowedWinTab;
     private volatile bool _altTabActive;
+    private volatile bool _altTabKeyIsDown;
+    private long _lastAltTabAdvanceMs;
     private volatile bool _altHeld;
     private volatile bool _winHeld;
 
@@ -186,6 +188,13 @@ public sealed class KeyboardChordHook : IDisposable
                 {
                     if (mods == ChordModifiers.Alt && ShouldReplaceAltTab?.Invoke() == true)
                     {
+                        long nowMs = Environment.TickCount64;
+                        if (_altTabKeyIsDown && _altTabActive && nowMs - _lastAltTabAdvanceMs < 220)
+                        {
+                            return 1;
+                        }
+                        _altTabKeyIsDown = true;
+                        _lastAltTabAdvanceMs = nowMs;
                         _altTabActive = true;
                         var handler = TaskSwitcherShortcutTriggered;
                         if (handler is not null)
@@ -206,6 +215,10 @@ public sealed class KeyboardChordHook : IDisposable
                         return 1;
                     }
                 }
+                else if (vk == 0x09 && isKeyUp && _altTabKeyIsDown)
+                {
+                    _altTabKeyIsDown = false;
+                }
                 else if (vk == 0xC0 && isKeyDown && mods == ChordModifiers.Alt && _altTabActive) // VK_OEM_3 (~ / `)
                 {
                     var tildeHandler = AltTildeTriggered;
@@ -218,6 +231,7 @@ public sealed class KeyboardChordHook : IDisposable
                 else if (isKeyUp && (vk is 0x12 or 0xA4 or 0xA5) && _altTabActive)
                 {
                     _altTabActive = false;
+                    _altTabKeyIsDown = false;
                     var released = AltTabReleased;
                     if (released is not null)
                     {

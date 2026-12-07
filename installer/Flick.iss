@@ -8,11 +8,11 @@
 #define MyAppExeName "Flick.App.exe"
 
 #ifndef MyAppVersion
-  #define MyAppVersion "1.11.0"
+  #define MyAppVersion "1.11.1"
 #endif
 
 #ifndef MyAppNumericVersion
-  #define MyAppNumericVersion "1.11.0.0"
+  #define MyAppNumericVersion "1.11.1.0"
 #endif
 
 #ifndef SourceDir

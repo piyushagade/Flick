@@ -71,9 +71,13 @@ public sealed partial class TaskSwitcherWindow : Window
 
     private bool _currentMonitorOnly;
     private bool _isEditingAliases;
+    private bool _isShowing;
+    private long _lastShownTickMs;
     private string? _expandedGroupProcess;
     private int _gridColumns = 4;
     private int _selectedIndex;
+
+    public bool IsClosed { get; private set; }
 
     public TaskSwitcherWindow(
         TaskSwitcherSettings? settings = null,
@@ -126,6 +130,14 @@ public sealed partial class TaskSwitcherWindow : Window
             }
             if (e.WindowActivationState == WindowActivationState.Deactivated && !_isEditingAliases)
             {
+                if (_isShowing || Environment.TickCount64 - _lastShownTickMs < 250)
+                {
+                    if (!IsClosed && AppWindow.IsVisible)
+                    {
+                        ForceForegroundAndTopmost(WindowNative.GetWindowHandle(this));
+                    }
+                    return;
+                }
                 CancelPreviews();
                 AppWindow.Hide();
             }
@@ -133,6 +145,8 @@ public sealed partial class TaskSwitcherWindow : Window
 
         Closed += (_, _) =>
         {
+            IsClosed = true;
+            CancelPreviews();
             _acrylicController?.Dispose();
             _acrylicController = null;
             _backdropConfig = null;
@@ -168,53 +182,64 @@ public sealed partial class TaskSwitcherWindow : Window
 
     public void ShowCentered(bool currentMonitorOnly = false, bool isAltTabMode = false)
     {
-        _currentMonitorOnly = currentMonitorOnly;
-        _expandedGroupProcess = null;
-        SyncHeaderToggleStates();
+        if (IsClosed) return;
 
-        TopPillBar.Visibility = isAltTabMode ? Visibility.Collapsed : Visibility.Visible;
+        _isShowing = true;
+        _lastShownTickMs = Environment.TickCount64;
+        try
+        {
+            _currentMonitorOnly = currentMonitorOnly;
+            _expandedGroupProcess = null;
+            SyncHeaderToggleStates();
 
-        SearchBox.Text = string.Empty;
-        ResizeToMonitor();
-        ReloadWindows(selectPreviousWindow: true);
-        if (isAltTabMode)
-        {
-            BottomDockBar.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            RebuildClosedDock();
-        }
+            TopPillBar.Visibility = isAltTabMode ? Visibility.Collapsed : Visibility.Visible;
 
-        nint hwnd = WindowNative.GetWindowHandle(this);
-        if (_settings.EnableAnimations)
-        {
-            PlayOpenAnimation();
-        }
-        else
-        {
-            RootBackdrop.Opacity = 1.0;
-        }
-        AppWindow.Show();
-        Activate();
-        ForceForegroundAndTopmost(hwnd);
-        if (!isAltTabMode)
-        {
-            SearchBox.Focus(FocusState.Programmatic);
-        }
-
-        // Re-assert HWND_TOPMOST after WinUI finishes its Show/Activate layout pass so the taskbar stays behind.
-        DispatcherQueue.TryEnqueue(() =>
-        {
-            if (AppWindow.IsVisible)
+            SearchBox.Text = string.Empty;
+            ResizeToMonitor();
+            ReloadWindows(selectPreviousWindow: true);
+            if (isAltTabMode)
             {
-                NativeMethods.SetWindowPos(
-                    hwnd,
-                    NativeMethods.HWND_TOPMOST,
-                    0, 0, 0, 0,
-                    NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                BottomDockBar.Visibility = Visibility.Collapsed;
             }
-        });
+            else
+            {
+                RebuildClosedDock();
+            }
+
+            nint hwnd = WindowNative.GetWindowHandle(this);
+            if (_settings.EnableAnimations)
+            {
+                PlayOpenAnimation();
+            }
+            else
+            {
+                RootBackdrop.Opacity = 1.0;
+            }
+            AppWindow.Show();
+            Activate();
+            ForceForegroundAndTopmost(hwnd);
+            if (!isAltTabMode)
+            {
+                SearchBox.Focus(FocusState.Programmatic);
+            }
+
+            // Re-assert HWND_TOPMOST after WinUI finishes its Show/Activate layout pass so the taskbar stays behind.
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!IsClosed && AppWindow.IsVisible)
+                {
+                    NativeMethods.SetWindowPos(
+                        hwnd,
+                        NativeMethods.HWND_TOPMOST,
+                        0, 0, 0, 0,
+                        NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE);
+                }
+            });
+        }
+        finally
+        {
+            _isShowing = false;
+        }
     }
 
     private static void ForceForegroundAndTopmost(nint hwnd)
@@ -1290,43 +1315,55 @@ public sealed partial class TaskSwitcherWindow : Window
     private async Task LoadWindowPreviewsAsync(
         List<(nint Hwnd, Image PreviewImage, FrameworkElement Placeholder)> targets)
     {
+        CancelPreviews();
         var cts = new CancellationTokenSource();
         _previewCts = cts;
         var token = cts.Token;
 
-        var batch = targets.Take(16).ToList();
-        var captured = await Task.Run(() =>
+        try
         {
-            var list = new List<(nint Hwnd, Image Img, FrameworkElement Placeholder, CapturedWindowThumbnail Thumb)>();
-            foreach (var item in batch)
+            var batch = targets.Take(16).ToList();
+            var captured = await Task.Run(() =>
             {
-                if (token.IsCancellationRequested) break;
-                var thumb = TaskSwitcherService.CaptureWindowThumbnail(item.Hwnd, 380, 224);
-                if (thumb is not null)
+                var list = new List<(nint Hwnd, Image Img, FrameworkElement Placeholder, CapturedWindowThumbnail Thumb)>();
+                foreach (var item in batch)
                 {
-                    list.Add((item.Hwnd, item.PreviewImage, item.Placeholder, thumb));
+                    if (token.IsCancellationRequested) break;
+                    var thumb = TaskSwitcherService.CaptureWindowThumbnail(item.Hwnd, 380, 224);
+                    if (thumb is not null)
+                    {
+                        list.Add((item.Hwnd, item.PreviewImage, item.Placeholder, thumb));
+                    }
                 }
-            }
-            return list;
-        }, token);
+                return list;
+            }, token);
 
-        if (token.IsCancellationRequested)
-        {
-            return;
-        }
-
-        foreach (var (hwnd, img, placeholder, thumb) in captured)
-        {
-            if (token.IsCancellationRequested) break;
-            var wb = new WriteableBitmap(thumb.Width, thumb.Height);
-            using (var stream = wb.PixelBuffer.AsStream())
+            if (IsClosed || token.IsCancellationRequested)
             {
-                stream.Write(thumb.BgraPixels, 0, thumb.BgraPixels.Length);
+                return;
             }
-            ThumbnailCache[hwnd] = wb;
-            img.Source = wb;
-            img.Visibility = Visibility.Visible;
-            placeholder.Visibility = Visibility.Collapsed;
+
+            foreach (var (hwnd, img, placeholder, thumb) in captured)
+            {
+                if (IsClosed || token.IsCancellationRequested) break;
+                var wb = new WriteableBitmap(thumb.Width, thumb.Height);
+                using (var stream = wb.PixelBuffer.AsStream())
+                {
+                    stream.Write(thumb.BgraPixels, 0, thumb.BgraPixels.Length);
+                }
+                ThumbnailCache[hwnd] = wb;
+                img.Source = wb;
+                img.Visibility = Visibility.Visible;
+                placeholder.Visibility = Visibility.Collapsed;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected when hidden or refreshed mid-capture.
+        }
+        catch
+        {
+            // Never allow preview capture errors to crash the switcher or host app.
         }
     }
 
@@ -1429,8 +1466,8 @@ public sealed partial class TaskSwitcherWindow : Window
     private void SwitchAndHide(nint hwnd)
     {
         CancelPreviews();
-        AppWindow.Hide();
         TaskSwitcherService.SwitchToWindow(hwnd);
+        AppWindow.Hide();
     }
 
     private async Task RefreshAfterDelayAsync(int delayMs)
