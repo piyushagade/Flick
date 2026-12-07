@@ -74,6 +74,24 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon Grid.Column="0" Glyph="&#xE72E;" FontSize="18" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Run as Administrator" Style="{StaticResource BodyStrongTextBlockStyle}" />
+                                <TextBlock Text="Required by Windows UIPI so gestures work in elevated apps (like Admin Windows Terminal)" Style="{StaticResource CaptionTextBlockStyle}" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button x:Name="RestartAdminBtn" Grid.Column="2" Content="Restart as Admin" Click="RestartAdminBtn_Click" Visibility="Collapsed" VerticalAlignment="Center" />
+                            <ToggleSwitch x:Name="AdminToggle" Grid.Column="3" OnContent="" OffContent="" MinWidth="0" Toggled="AdminToggle_Toggled" />
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <Grid Padding="16,12" ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <FontIcon Grid.Column="0" Glyph="&#xE8A7;" FontSize="18" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">

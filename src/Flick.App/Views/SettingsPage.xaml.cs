@@ -67,6 +67,8 @@ public sealed partial class SettingsPage : Page
 
         SelectComboByTag(ThemeCombo, s.ThemePreference);
         StartupToggle.IsOn = s.StartWithWindows;
+        AdminToggle.IsOn = s.RunAsAdministrator;
+        UpdateElevationUi();
         MinimizeTrayToggle.IsOn = s.MinimizeToTray;
         FullscreenPauseToggle.IsOn = s.AutoPauseOnFullscreen;
         TextExpansionToggle.IsOn = s.EnableTextExpansion;
@@ -597,6 +599,31 @@ public sealed partial class SettingsPage : Page
         s.SneakAnimateBorder = SneakAnimateBorderToggle.IsOn;
         s.SneakHideFromCapture = SneakHideFromCaptureToggle.IsOn;
         App.Engine.SaveProfile();
+    }
+
+    private void UpdateElevationUi()
+    {
+        bool isAdmin = ElevationService.IsRunningAsAdministrator();
+        RestartAdminBtn.Visibility = !isAdmin ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void AdminToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading || !IsLoaded) return;
+        var s = App.Engine.Profile.Settings;
+        s.RunAsAdministrator = AdminToggle.IsOn;
+        App.Engine.SaveProfile();
+        UpdateElevationUi();
+
+        if (s.RunAsAdministrator && !ElevationService.IsRunningAsAdministrator())
+        {
+            ElevationService.RestartAsAdministrator();
+        }
+    }
+
+    private void RestartAdminBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ElevationService.RestartAsAdministrator();
     }
 
     private async void ExportProfile_Click(object sender, RoutedEventArgs e)

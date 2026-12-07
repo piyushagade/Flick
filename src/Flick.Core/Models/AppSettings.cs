@@ -77,6 +77,7 @@ public sealed class AppSettings
     public double RippleSpeed { get; set; } = 0.8;
     public bool MinimizeToTray { get; set; } = true;
     public bool StartWithWindows { get; set; } = false;
+    public bool RunAsAdministrator { get; set; } = false;
     public int? WindowX { get; set; }
     public int? WindowY { get; set; }
     public int? WindowWidth { get; set; }

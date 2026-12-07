@@ -18,9 +18,17 @@ public sealed partial class WhatsNewPage : Page
         ReleasesList.ItemsSource = new ReleaseNoteItem[]
         {
             new(
+                "v1.11.0",
+                "Administrator Elevation & Elevated Startup",
+                Visibility.Visible,
+                [
+                    "Added Administrator Elevation support (ElevationService) so Flick can send hooks, input, and window commands to elevated windows such as Admin Terminal.",
+                    "Added Settings controls to run Flick as Administrator and register elevated startup with Windows."
+                ]),
+            new(
                 "v1.10.1",
                 "Ripple Overlay Flicker Fix",
-                Visibility.Visible,
+                Visibility.Collapsed,
                 [
                     "Fixed a brief visual flash when showing or hiding the gesture ripple overlay by rendering the initial frame before revealing the layered window."
                 ]),

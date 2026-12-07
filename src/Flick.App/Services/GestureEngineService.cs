@@ -394,7 +394,7 @@ public sealed class GestureEngineService : IDisposable
             Profile.Settings.IsEnabled && !_isRecording && Profile.Settings.EnableHotCorners,
             Profile.Settings.HotCornerActions);
         _closedHistory.PurgeBlacklisted();
-        StartupService.SetStartWithWindows(Profile.Settings.StartWithWindows);
+        StartupService.SetStartWithWindows(Profile.Settings.StartWithWindows, Profile.Settings.RunAsAdministrator);
     }
 
     private bool ShouldIgnoreCurrent()

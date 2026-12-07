@@ -29,7 +29,36 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var cmdArgs = Environment.GetCommandLineArgs();
+        bool startMinimized = cmdArgs.Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+
+        // If relaunched for elevation, wait briefly for the previous instance to release the mutex.
+        for (int i = 0; i < cmdArgs.Length - 1; i++)
+        {
+            if (string.Equals(cmdArgs[i], "--replace-pid", StringComparison.OrdinalIgnoreCase) &&
+                int.TryParse(cmdArgs[i + 1], out int oldPid))
+            {
+                try
+                {
+                    using var oldProc = System.Diagnostics.Process.GetProcessById(oldPid);
+                    oldProc.WaitForExit(5000);
+                }
+                catch { }
+                break;
+            }
+        }
+
         _singleInstanceMutex = new Mutex(true, @"Local\Flick.SingleInstance.Mutex", out bool createdNew);
+        if (!createdNew)
+        {
+            for (int attempt = 0; attempt < 20 && !createdNew; attempt++)
+            {
+                Thread.Sleep(100);
+                _singleInstanceMutex.Dispose();
+                _singleInstanceMutex = new Mutex(true, @"Local\Flick.SingleInstance.Mutex", out createdNew);
+                if (createdNew) break;
+            }
+        }
         if (!createdNew)
         {
             try
@@ -47,10 +76,27 @@ public partial class App : Application
 
         _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Flick.SingleInstance.Activate");
 
-        ApplyLanguage(Engine.Profile.Settings.Language);
+        if (Engine.Profile.Settings.RunAsAdministrator &&
+            !ElevationService.IsRunningAsAdministrator() &&
+            !cmdArgs.Any(a => string.Equals(a, "--no-elevate", StringComparison.OrdinalIgnoreCase)))
+        {
+            _singleInstanceMutex.ReleaseMutex();
+            _singleInstanceMutex.Dispose();
+            _singleInstanceMutex = null;
+            _activateEvent.Dispose();
+            _activateEvent = null;
 
-        bool startMinimized = Environment.GetCommandLineArgs()
-            .Any(a => string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase));
+            if (ElevationService.RestartAsAdministrator(startMinimized))
+            {
+                Exit();
+                return;
+            }
+
+            _singleInstanceMutex = new Mutex(true, @"Local\Flick.SingleInstance.Mutex", out _);
+            _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Flick.SingleInstance.Activate");
+        }
+
+        ApplyLanguage(Engine.Profile.Settings.Language);
 
         _window = new MainWindow(startMinimized);
         MainWindowInstance = _window;
